@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LXD High-Res Collector &amp; Print Exporter</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0e1015; --panel: #171a22; --panel-2: #1f2430; --border: #2c3242;
+      --text: #f3f4f6; --muted: #9ca3af; --accent: #3b82f6; --accent-hover: #2563eb;
+      --success: #10b981; --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header {
+      height: 58px; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 24px; gap: 12px;
+    }
+    .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+    .pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
+    .container { max-width: 1280px; width: 100%; margin: 22px auto; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
+    .grid-top { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 900px) { .grid-top { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+    .card-title { font-size: 14.5px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 10px; border-radius: 7px; font-size: 12.5px; outline: none;
+    }
+    textarea { min-height: 82px; font-family: monospace; font-size: 11.5px; resize: vertical; }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    button {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 13px; border-radius: 7px; font-size: 12.5px; font-weight: 500;
+      cursor: pointer; transition: 0.15s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover { background: #293040; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.success { background: var(--success); border-color: var(--success); color: #fff; }
+    .path-box {
+      background: var(--bg); border: 1px dashed var(--border); border-radius: 7px;
+      padding: 8px 10px; font-size: 12px; color: var(--muted); margin-top: 8px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .path-box strong { color: var(--text); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 700px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .stat-label { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 20px; font-weight: 700; margin-top: 3px; }
+    .table-wrap { max-height: 340px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; position: sticky; top: 0; }
+    .badge-ok { background: rgba(16,185,129,0.16); color: #34d399; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+    .badge-miss { background: rgba(239,68,68,0.16); color: #f87171; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+    .badge-copied { background: rgba(59,130,246,0.18); color: #93c5fd; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+    .log-box {
+      background: #090b0e; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-family: monospace; font-size: 11.5px; color: #cbd5e1;
+      max-height: 120px; overflow-y: auto; white-space: pre-line;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>📦 LXD High-Res Collector</span>
+      <span class="pill">Recursive Folder Scan &amp; Print Export</span>
+    </div>
+    <div id="statusText" style="font-size:12px; color:var(--muted);">Siap</div>
+  </header>
+
+  <div class="container">
+    <div class="grid-top">
+      <section class="card">
+        <div class="card-title"><span>1. Sumber Layout Klien</span></div>
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+          <input type="text" id="appsScriptUrl" placeholder="URL Web App Google Apps Script (opsional)" />
+          <input type="text" id="clientIdInput" placeholder="Client ID (CL-001)" style="max-width:130px;" />
+          <button onclick="fetchLayoutFromSheets()">Muat</button>
+        </div>
+        <label>Daftar Nama File atau JSON Layout</label>
+        <textarea id="layoutSourceInput" placeholder="Contoh: WED-0102.jpg atau tempel JSON spreads..."></textarea>
+        <div class="row-actions">
+          <button class="primary" onclick="parseLayoutInput()">Terapkan Daftar File</button>
+          <button onclick="loadSampleLayout()">Isi Contoh</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title"><span>2. Folder High-Res (Rekursif) &amp; Tujuan Copy</span></div>
+        <div class="row-actions" style="margin-top:0;">
+          <button class="primary" onclick="pickSourceFolder()">📁 Pilih Folder Sumber High-Res</button>
+          <button onclick="pickTargetFolder()">📂 Pilih Folder Tujuan Copy</button>
+        </div>
+        <div class="path-box" id="sourceFolderPath">Folder Sumber: <strong>Belum dipilih</strong></div>
+        <div class="path-box" id="targetFolderPath">Folder Tujuan: <strong>Belum dipilih</strong></div>
+        <div style="margin-top:10px; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted);">
+          <input type="checkbox" id="preserveSubfolders" style="width:auto;" />
+          <label for="preserveSubfolders" style="margin:0; cursor:pointer;">Pertahankan struktur subfolder saat copy</label>
+        </div>
+        <div class="row-actions" style="margin-top:14px;">
+          <button class="success" id="btnCopyFiles" onclick="copyMatchedHighResFiles()">🚀 Copy File High-Res ke Tujuan</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="stats">
+      <div class="stat-card"><div class="stat-label">File Dibutuhkan</div><div class="stat-val" id="statNeeded">0</div></div>
+      <div class="stat-card"><div class="stat-label">Ditemukan</div><div class="stat-val" id="statFound" style="color:var(--success)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Belum Ditemukan</div><div class="stat-val" id="statMissing" style="color:var(--danger)">0</div></div>
+      <div class="stat-card"><div class="stat-label">Berhasil Di-Copy</div><div class="stat-val" id="statCopied" style="color:#93c5fd">0</div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>3. Opsional: Export Full-Resolution PDF / JPEG per Halaman (300 DPI)</span>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <select id="exportSpec" style="width:auto; padding:6px 10px; font-size:12px;">
+            <option value="spread_40x30">Spread 40x30 cm (4724 x 3543 px)</option>
+            <option value="spread_60x30">Spread 60x30 cm (7087 x 3543 px)</option>
+            <option value="page_20x30">Single Page 20x30 cm (2362 x 3543 px)</option>
+          </select>
+          <button onclick="exportHighResPages('jpeg')">🖼️ Export JPEG per Halaman</button>
+          <button class="success" onclick="exportHighResPages('pdf')">📄 Export PDF Full Resolution</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Hasil Pencocokan File Rekursif</span>
+        <span id="scannedTotalLabel" style="font-size:12px; color:var(--muted);">0 file discan</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Nama File Layout</th><th>Lokasi Subfolder Ditemukan</th><th>Ukuran</th><th>Status</th></tr>
+          </thead>
+          <tbody id="matchTableBody">
+            <tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">Masukkan daftar file layout dan pilih folder sumber high-res.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span>Log Aktivitas</span></div>
+      <div class="log-box" id="logBox">[Siap] Gunakan Chrome atau Edge untuk akses folder lokal rekursif.</div>
+    </section>
+  </div>
+
+  <script>
+    let neededFiles = [];
+    let sourceDirHandle = null;
+    let targetDirHandle = null;
+    let scannedFileMap = new Map();
+    let totalScannedCount = 0;
+    let copiedSet = new Set();
+    let parsedSpreads = [];
+
+    function writeLog(msg) {
+      const box = document.getElementById("logBox");
+      box.textContent += "\n[" + new Date().toLocaleTimeString("id-ID") + "] " + msg;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function setStatus(msg) { document.getElementById("statusText").innerText = msg; }
+
+    function loadSampleLayout() {
+      const sample = [
+        { id: 1, template: "tpl-2-even", slots: [{ fileName: "WED-0102.jpg" }, { fileName: "WED-0115.jpg" }] },
+        { id: 2, template: "tpl-2-asym", slots: [{ fileName: "WED-0128.jpg" }, { fileName: "WED-0144.jpg" }] }
+      ];
+      document.getElementById("layoutSourceInput").value = JSON.stringify(sample, null, 2);
+      parseLayoutInput();
+    }
+
+    async function fetchLayoutFromSheets() {
+      const url = document.getElementById("appsScriptUrl").value.trim();
+      const clientId = document.getElementById("clientIdInput").value.trim();
+      if (!url || !clientId) return writeLog("Isi URL Google Apps Script dan Client ID terlebih dahulu.");
+      try {
+        setStatus("Mengambil layout...");
+        const res = await fetch(url + "?action=loadLayout&clientId=" + encodeURIComponent(clientId));
+        const data = await res.json();
+        if (data.ok && data.spreadsJson) {
+          document.getElementById("layoutSourceInput").value = data.spreadsJson;
+          parseLayoutInput();
+          writeLog("Layout klien " + clientId + " dimuat dari Google Sheets.");
+        } else {
+          writeLog("Layout kosong.");
+        }
+      } catch (err) {
+        writeLog("Gagal memuat layout: " + err.message);
+      } finally {
+        setStatus("Siap");
+      }
+    }
+
+    function parseLayoutInput() {
+      const raw = document.getElementById("layoutSourceInput").value.trim();
+      if (!raw) { neededFiles = []; parsedSpreads = []; refreshMatchTable(); return; }
+
+      const fileMap = new Map();
+      parsedSpreads = [];
+      let isJson = false;
+
+      if (raw.startsWith("[") || raw.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(raw);
+          const spreadsArr = Array.isArray(parsed) ? parsed : (parsed.spreads || []);
+          if (Array.isArray(spreadsArr)) {
+            isJson = true;
+            parsedSpreads = spreadsArr;
+            spreadsArr.forEach(function (sp, sIdx) {
+              const spNum = sp.id || (sIdx + 1);
+              (sp.slots || []).forEach(function (sl) {
+                if (!sl) return;
+                const fname = typeof sl === "string" ? sl.trim() : String(sl.fileName || sl.name || "").trim();
+                if (!fname) return;
+                const key = fname.toLowerCase();
+                if (!fileMap.has(key)) fileMap.set(key, { fileName: fname, spreads: [spNum] });
+                else if (fileMap.get(key).spreads.indexOf(spNum) === -1) fileMap.get(key).spreads.push(spNum);
+              });
+            });
+          }
+        } catch (e) { isJson = false; }
+      }
+
+      if (!isJson) {
+        raw.split(/\r?\n/).forEach(function (line) {
+          const fname = line.trim();
+          if (!fname) return;
+          const key = fname.toLowerCase();
+          if (!fileMap.has(key)) fileMap.set(key, { fileName: fname, spreads: [] });
+        });
+      }
+
+      neededFiles = Array.from(fileMap.values());
+      copiedSet.clear();
+      writeLog("Terbaca " + neededFiles.length + " nama file unik.");
+      refreshMatchTable();
+    }
+
+    async function pickSourceFolder() {
+      if (!window.showDirectoryPicker) return alert("Gunakan Chrome atau Edge desktop.");
+      try {
+        sourceDirHandle = await window.showDirectoryPicker({ mode: "read" });
+        document.getElementById("sourceFolderPath").innerHTML = 'Folder Sumber: <strong>' + escapeHtml(sourceDirHandle.name) + '</strong>';
+        setStatus("Scanning rekursif...");
+        writeLog('Scan rekursif folder "' + sourceDirHandle.name + '"...');
+        scannedFileMap.clear();
+        totalScannedCount = 0;
+        await scanDirectoryRecursive(sourceDirHandle, sourceDirHandle.name);
+        document.getElementById("scannedTotalLabel").innerText = totalScannedCount + " file discan";
+        writeLog("Selesai scan: " + totalScannedCount + " file.");
+        setStatus("Siap");
+        refreshMatchTable();
+      } catch (err) {
+        if (err.name !== "AbortError") writeLog("Error: " + err.message);
+        setStatus("Siap");
+      }
+    }
+
+    async function scanDirectoryRecursive(dirHandle, currentPath) {
+      for await (const [entryName, handle] of dirHandle.entries()) {
+        if (handle.kind === "file") {
+          totalScannedCount++;
+          const key = entryName.toLowerCase();
+          if (!scannedFileMap.has(key)) {
+            let sizeBytes = 0;
+            try { const f = await handle.getFile(); sizeBytes = f.size; } catch (e) {}
+            scannedFileMap.set(key, { fileHandle: handle, relativePath: currentPath + "/" + entryName, size: sizeBytes });
+          }
+        } else if (handle.kind === "directory") {
+          await scanDirectoryRecursive(handle, currentPath + "/" + entryName);
+        }
+      }
+    }
+
+    async function pickTargetFolder() {
+      if (!window.showDirectoryPicker) return alert("Gunakan Chrome atau Edge desktop.");
+      try {
+        targetDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        document.getElementById("targetFolderPath").innerHTML = 'Folder Tujuan: <strong>' + escapeHtml(targetDirHandle.name) + '</strong>';
+        writeLog('Folder tujuan: "' + targetDirHandle.name + '".');
+      } catch (err) {
+        if (err.name !== "AbortError") writeLog("Error pilih folder tujuan: " + err.message);
+      }
+    }
+
+    async function ensureSubdirectory(rootHandle, subFoldersArray) {
+      let current = rootHandle;
+      for (const folderName of subFoldersArray) {
+        if (!folderName) continue;
+        current = await current.getDirectoryHandle(folderName, { create: true });
+      }
+      return current;
+    }
+
+    async function copyMatchedHighResFiles() {
+      if (!sourceDirHandle || !targetDirHandle) return writeLog("Pilih folder sumber dan folder tujuan terlebih dahulu.");
+      if (neededFiles.length === 0) return writeLog("Belum ada daftar file layout.");
+
+      const keepSubfolders = document.getElementById("preserveSubfolders").checked;
+      const btn = document.getElementById("btnCopyFiles");
+      btn.disabled = true;
+      setStatus("Menyalin file...");
+
+      let successCount = 0;
+      for (const item of neededFiles) {
+        const found = scannedFileMap.get(item.fileName.toLowerCase());
+        if (!found) continue;
+        try {
+          const srcFile = await found.fileHandle.getFile();
+          let destDir = targetDirHandle;
+          if (keepSubfolders && found.relativePath.indexOf("/") !== -1) {
+            const parts = found.relativePath.split("/");
+            parts.shift();
+            parts.pop();
+            destDir = await ensureSubdirectory(targetDirHandle, parts);
+          }
+          const destFileHandle = await destDir.getFileHandle(srcFile.name, { create: true });
+          const writable = await destFileHandle.createWritable();
+          await writable.write(srcFile);
+          await writable.close();
+          copiedSet.add(item.fileName.toLowerCase());
+          successCount++;
+        } catch (err) {
+          writeLog("Gagal copy " + item.fileName + ": " + err.message);
+        }
+      }
+
+      btn.disabled = false;
+      setStatus("Siap");
+      writeLog("Selesai copy: " + successCount + " file tersalin.");
+      refreshMatchTable();
+    }
+
+    function refreshMatchTable() {
+      const tbody = document.getElementById("matchTableBody");
+      const foundCount = neededFiles.filter(function (f) { return scannedFileMap.has(f.fileName.toLowerCase()); }).length;
+      document.getElementById("statNeeded").innerText = neededFiles.length;
+      document.getElementById("statFound").innerText = foundCount;
+      document.getElementById("statMissing").innerText = neededFiles.length - foundCount;
+      document.getElementById("statCopied").innerText = copiedSet.size;
+
+      if (neededFiles.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">Belum ada daftar nama file layout.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = neededFiles.map(function (item) {
+        const key = item.fileName.toLowerCase();
+        const found = scannedFileMap.get(key);
+        const isCopied = copiedSet.has(key);
+        let badge = '<span class="badge-miss">Tidak Ditemukan</span>';
+        if (isCopied) badge = '<span class="badge-copied">✓ Tersalin</span>';
+        else if (found) badge = '<span class="badge-ok">Ditemukan</span>';
+        const sizeMb = found && found.size ? (found.size / (1024 * 1024)).toFixed(2) + " MB" : "-";
+        const spInfo = item.spreads && item.spreads.length ? " (Spread " + item.spreads.join(", ") + ")" : "";
+        return '<tr><td><strong>' + escapeHtml(item.fileName) + '</strong><span style="color:var(--muted); font-size:11px;">' + escapeHtml(spInfo) + '</span></td>' +
+          '<td style="color:var(--muted); font-size:11.5px;">' + (found ? escapeHtml(found.relativePath) : "-") + '</td>' +
+          '<td>' + sizeMb + '</td><td>' + badge + '</td></tr>';
+      }).join("");
+    }
+
+    async function exportHighResPages(format) {
+      if (!parsedSpreads || parsedSpreads.length === 0) return writeLog("Export halaman memerlukan format JSON spreads.");
+      if (scannedFileMap.size === 0) return writeLog("Scan folder sumber high-res terlebih dahulu.");
+
+      const specs = {
+        spread_40x30: { w: 4724, h: 3543, mmW: 400, mmH: 300 },
+        spread_60x30: { w: 7087, h: 3543, mmW: 600, mmH: 300 },
+        page_20x30: { w: 2362, h: 3543, mmW: 200, mmH: 300 }
+      };
+      const dim = specs[document.getElementById("exportSpec").value] || specs.spread_40x30;
+      setStatus("Merender " + parsedSpreads.length + " halaman...");
+
+      let pdf = null;
+      if (format === "pdf") {
+        const jsPDF = window.jspdf.jsPDF;
+        pdf = new jsPDF({ orientation: dim.mmW >= dim.mmH ? "landscape" : "portrait", unit: "mm", format: [dim.mmW, dim.mmH] });
+      }
+
+      for (let i = 0; i < parsedSpreads.length; i++) {
+        const sp = parsedSpreads[i];
+        const slots = sp.slots || [];
+        const canvas = document.createElement("canvas");
+        canvas.width = dim.w; canvas.height = dim.h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const pad = Math.round(Math.min(dim.w, dim.h) * 0.025);
+        const gap = Math.round(pad * 0.6);
+        const cols = Math.max(1, slots.length);
+        const slotW = (dim.w - pad * 2 - gap * (cols - 1)) / cols;
+        const slotH = dim.h - pad * 2;
+
+        for (let k = 0; k < slots.length; k++) {
+          const sl = slots[k];
+          const fname = typeof sl === "string" ? sl.trim() : String((sl && (sl.fileName || sl.name)) || "").trim();
+          const sx = pad + k * (slotW + gap);
+          const sy = pad;
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillRect(sx, sy, slotW, slotH);
+
+          const entry = fname ? scannedFileMap.get(fname.toLowerCase()) : null;
+          if (entry) {
+            const fileObj = await entry.fileHandle.getFile();
+            const url = URL.createObjectURL(fileObj);
+            const img = await loadImg(url);
+            URL.revokeObjectURL(url);
+            drawCover(ctx, img, sx, sy, slotW, slotH);
+          }
+        }
+
+        if (format === "jpeg") {
+          const a = document.createElement("a");
+          a.href = canvas.toDataURL("image/jpeg", 0.96);
+          a.download = "PrintReady_Page_" + String(i + 1).padStart(2, "0") + ".jpg";
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          await new Promise(function (r) { setTimeout(r, 200); });
+        } else if (format === "pdf" && pdf) {
+          if (i > 0) pdf.addPage([dim.mmW, dim.mmH], dim.mmW >= dim.mmH ? "landscape" : "portrait");
+          pdf.addImage(canvas.toDataURL("image/jpeg", 0.96), "JPEG", 0, 0, dim.mmW, dim.mmH);
+        }
+      }
+
+      if (format === "pdf" && pdf) pdf.save("Album_FullRes_PrintReady.pdf");
+      setStatus("Siap");
+      writeLog("Export " + format.toUpperCase() + " selesai.");
+    }
+
+    function loadImg(src) {
+      return new Promise(function (res, rej) {
+        const img = new Image(); img.onload = function () { res(img); }; img.onerror = rej; img.src = src;
+      });
+    }
+
+    function drawCover(ctx, img, dx, dy, dw, dh) {
+      const iRatio = img.width / img.height;
+      const bRatio = dw / dh;
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (iRatio > bRatio) { sw = img.height * bRatio; sx = (img.width - sw) / 2; }
+      else { sh = img.width / bRatio; sy = (img.height - sh) / 2; }
+      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+
+    function escapeHtml(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+    (function initCollectorFromAdminHandoff() {
+      const params = new URLSearchParams(window.location.search);
+      const targetClientId = params.get("clientId");
+      const rawHandoff = localStorage.getItem("lxd_collector_handoff");
+      if (!rawHandoff) return;
+      try {
+        const data = JSON.parse(rawHandoff);
+        if (targetClientId && data.clientId && data.clientId !== targetClientId) return;
+        if (data.appsScriptUrl) document.getElementById("appsScriptUrl").value = data.appsScriptUrl;
+        if (data.clientId) document.getElementById("clientIdInput").value = data.clientId;
+        if (data.spreadsJson) {
+          document.getElementById("layoutSourceInput").value = data.spreadsJson;
+          parseLayoutInput();
+          writeLog("Memuat otomatis layout klien " + (data.clientName || data.clientId) + " dari Admin.");
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>

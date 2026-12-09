@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LXD Album Admin — Project History, Files &amp; High-Res Handoff</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d0f14; --panel: #161922; --panel-2: #1f2430; --border: #2c3240;
+      --text: #f3f4f6; --muted: #9ca3af; --accent: #3b82f6; --accent-hover: #2563eb;
+      --success: #10b981; --warning: #f59e0b; --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header {
+      height: 58px; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 24px; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 15.5px; }
+    .pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(59,130,246,0.15); color: #93c5fd; border: 1px solid rgba(59,130,246,0.3); }
+    .container {
+      max-width: 1320px; width: 100%; margin: 22px auto; padding: 0 20px;
+      display: grid; grid-template-columns: 350px 1fr; gap: 20px; align-items: start;
+    }
+    @media (max-width: 980px) { .container { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+    .card-title { font-size: 14.5px; font-weight: 600; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    input, select {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 10px; border-radius: 7px; font-size: 13px; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 11px; border-radius: 7px; font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: 0.15s; display: inline-flex; align-items: center; gap: 5px;
+    }
+    button:hover { background: #2a3040; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.success { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.4); color: #6ee7b7; }
+    button.collector-btn { background: rgba(59,130,246,0.16); border-color: rgba(59,130,246,0.4); color: #93c5fd; }
+    .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 720px) { .stats-row { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 11px; }
+    .stat-label { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 19px; font-weight: 700; margin-top: 3px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .status-badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 600; display: inline-block; }
+    .st-final { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+    .st-draft { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+    .st-print { background: rgba(59,130,246,0.16); color: #93c5fd; border: 1px solid rgba(59,130,246,0.35); }
+    .progress-bar-bg { width: 120px; height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .progress-bar-fill { height: 100%; background: var(--accent); transition: width 0.25s; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(6, 8, 12, 0.82); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; z-index: 120; padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      max-width: 900px; width: 100%; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header {
+      padding: 14px 18px; background: var(--panel-2); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .modal-tabs { display: flex; gap: 6px; padding: 10px 18px 0; border-bottom: 1px solid var(--border); background: var(--panel); }
+    .m-tab {
+      background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0;
+      padding: 8px 12px; color: var(--muted); font-size: 12.5px; font-weight: 600;
+    }
+    .m-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .modal-body { padding: 18px; overflow-y: auto; flex: 1; }
+    .file-chip-list { display: flex; flex-direction: column; gap: 6px; }
+    .file-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px;
+    }
+    .history-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--panel-2); border: 1px solid var(--accent);
+      color: var(--text); padding: 10px 16px; border-radius: 8px; font-size: 12.5px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: none; z-index: 200;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>🛠️ LXD Album Admin</span>
+      <span class="pill">Project History • File Tracker • High-Res Collector</span>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <span id="syncLabel" style="font-size:12px; color:var(--muted);">Siap</span>
+      <button onclick="window.open('collector.html', '_blank')">📦 Buka High-Res Collector</button>
+      <button onclick="loadDashboard()">🔄 Refresh Data</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <section class="card">
+      <div class="card-title"><span>➕ Tambah User Klien Baru</span></div>
+      <form id="addClientForm" onsubmit="handleCreateClient(event)">
+        <div class="form-group">
+          <label>Nama Klien / Pasangan</label>
+          <input type="text" id="newClientName" placeholder="Contoh: Vito &amp; Nike" required />
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Username Login</label>
+            <input type="text" id="newUsername" placeholder="vitonike" required />
+          </div>
+          <div class="form-group">
+            <label>PIN Akses</label>
+            <input type="text" id="newPin" placeholder="2026" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Link atau ID Folder Google Drive Klien</label>
+          <input type="text" id="newDriveFolder" placeholder="https://drive.google.com/drive/folders/..." required />
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Ukuran Album</label>
+            <select id="newAlbumSpec">
+              <option value="20x30 cm">20x30 cm (Spread 40x30)</option>
+              <option value="30x30 cm">30x30 cm (Spread 60x30)</option>
+              <option value="25x25 cm">25x25 cm (Spread 50x25)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Jumlah Spread</label>
+            <input type="number" id="newTotalSpreads" value="15" min="1" max="60" required />
+          </div>
+        </div>
+        <button type="submit" class="primary" style="width:100%; justify-content:center; padding:10px;" id="btnCreateClient">
+          Simpan User &amp; Buat Project
+        </button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>📊 Daftar &amp; History Project Album Klien</span>
+        <input type="text" id="searchClientInput" placeholder="Cari nama klien / username..." oninput="renderDashboard()" style="max-width:230px; padding:6px 10px; font-size:12px;" />
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-label">Total Project</div><div class="stat-val" id="statTotal">0</div></div>
+        <div class="stat-box"><div class="stat-label">Drafting / Revisi</div><div class="stat-val" id="statDraft" style="color:var(--warning)">0</div></div>
+        <div class="stat-box"><div class="stat-label">Submitted / Final</div><div class="stat-val" id="statFinal" style="color:var(--success)">0</div></div>
+        <div class="stat-box"><div class="stat-label">Printing / Done</div><div class="stat-val" id="statPrint" style="color:#93c5fd">0</div></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Klien &amp; Akun</th>
+              <th>Spek</th>
+              <th>Progres &amp; Foto Terpakai</th>
+              <th>Status</th>
+              <th>Aksi &amp; Integrasi</th>
+            </tr>
+          </thead>
+          <tbody id="clientTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="projectModal" onclick="if(event.target===this) closeProjectModal()">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalProjectTitle" style="font-size:15.5px;">Detail Project</h3>
+          <div id="modalProjectSub" style="font-size:11.5px; color:var(--muted); margin-top:2px;"></div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="collector-btn" onclick="launchCollectorFromModal()">📦 Sambung ke High-Res Collector</button>
+          <button class="success" onclick="downloadProofPdfFromModal()">📄 Download PDF Proof</button>
+          <button onclick="closeProjectModal()">✕ Tutup</button>
+        </div>
+      </div>
+
+      <div class="modal-tabs">
+        <button class="m-tab active" data-mtab="files" onclick="switchModalTab('files')">🖼️ Nama File Terpakai (<span id="mTabFileCount">0</span>)</button>
+        <button class="m-tab" data-mtab="history" onclick="switchModalTab('history')">🕒 History Project (<span id="mTabHistCount">0</span>)</button>
+        <button class="m-tab" data-mtab="edit" onclick="switchModalTab('edit')">✏️ Edit Data Project</button>
+      </div>
+
+      <div class="modal-body" id="modalBodyContent"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
+    const APPS_SCRIPT_URL = "";
+
+    let clientsData = [
+      {
+        clientId: "CL-001", username: "vitonike", pin: "1234", clientName: "Vito & Nike",
+        albumSpec: "20x30 cm", driveFolderId: "1FolderVitoNikeDemo", status: "Submitted",
+        updatedAt: "2026-12-09 16:30", selectedCount: 4, totalSpreads: 15,
+        spreadsJson: JSON.stringify([
+          { id: 1, template: "tpl-2-even", slots: [{ fileName: "WED-0102.jpg" }, { fileName: "WED-0115.jpg" }] },
+          { id: 2, template: "tpl-2-asym", slots: [{ fileName: "WED-0128.jpg" }, { fileName: "WED-0144.jpg" }] }
+        ])
+      }
+    ];
+
+    let activeModalClientId = null;
+    let activeModalTab = "files";
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.innerText = msg;
+      el.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(function () { el.style.display = "none"; }, 3200);
+    }
+
+    function extractFolderId(raw) {
+      const m = String(raw || "").trim().match(/\/folders\/([a-zA-Z0-9_-]+)/);
+      return m ? m[1] : String(raw || "").trim();
+    }
+
+    function getHistoryStorageKey(clientId) { return "lxd_project_history_" + clientId; }
+
+    function getClientHistory(client) {
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(getHistoryStorageKey(client.clientId)) || "[]"); } catch (e) {}
+      if (!list || list.length === 0) {
+        list = [{
+          id: "h-init",
+          time: client.updatedAt || new Date().toISOString(),
+          status: client.status || "Drafting",
+          note: "Status terakhir: " + (client.status || "Drafting")
+        }];
+      }
+      return list;
+    }
+
+    function appendClientHistory(clientId, status, note) {
+      const key = getHistoryStorageKey(clientId);
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) {}
+      list.unshift({ id: "h-" + Date.now(), time: new Date().toLocaleString("id-ID"), status: status, note: note });
+      localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
+    }
+
+    function deleteHistoryEntry(clientId, histId) {
+      const key = getHistoryStorageKey(clientId);
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) {}
+      list = list.filter(function (item) { return item.id !== histId; });
+      localStorage.setItem(key, JSON.stringify(list));
+      renderModalContent();
+      showToast("Catatan history dihapus.");
+    }
+
+    async function loadDashboard() {
+      const lbl = document.getElementById("syncLabel");
+      if (!APPS_SCRIPT_URL) {
+        lbl.innerText = "Mode Demo (Isi APPS_SCRIPT_URL untuk sync Sheets)";
+        renderDashboard();
+        return;
+      }
+      try {
+        lbl.innerText = "Memuat dari Google Sheets...";
+        const res = await fetch(APPS_SCRIPT_URL + "?action=getAdminDashboard");
+        const data = await res.json();
+        if (data.ok) {
+          clientsData = data.clients || [];
+          lbl.innerText = "Synced • " + new Date().toLocaleTimeString("id-ID");
+          renderDashboard();
+        } else {
+          showToast("Gagal memuat data: " + data.message);
+        }
+      } catch (e) {
+        lbl.innerText = "Error Koneksi";
+        showToast("Gagal terhubung ke Google Apps Script.");
+      }
+    }
+
+    async function handleCreateClient(e) {
+      e.preventDefault();
+      const payload = {
+        action: "addClient",
+        clientName: document.getElementById("newClientName").value.trim(),
+        username: document.getElementById("newUsername").value.trim().toLowerCase(),
+        pin: document.getElementById("newPin").value.trim(),
+        driveFolder: document.getElementById("newDriveFolder").value.trim(),
+        albumSpec: document.getElementById("newAlbumSpec").value,
+        totalSpreads: Number(document.getElementById("newTotalSpreads").value || 15)
+      };
+
+      if (!APPS_SCRIPT_URL) {
+        const newId = "CL-" + String(clientsData.length + 1).padStart(3, "0");
+        clientsData.unshift({
+          clientId: newId, username: payload.username, pin: payload.pin, clientName: payload.clientName,
+          albumSpec: payload.albumSpec, driveFolderId: extractFolderId(payload.driveFolder),
+          status: "Drafting", updatedAt: new Date().toLocaleString("id-ID"),
+          selectedCount: 0, totalSpreads: payload.totalSpreads,
+          spreadsJson: JSON.stringify(Array.from({ length: payload.totalSpreads }, function (_, i) {
+            return { id: i + 1, template: "tpl-2-even", slots: [{ fileName: "" }, { fileName: "" }] };
+          }))
+        });
+        appendClientHistory(newId, "Drafting", "Project album baru dibuat oleh Admin.");
+        document.getElementById("addClientForm").reset();
+        renderDashboard();
+        showToast('Project "' + payload.clientName + '" dibuat (Mode Demo).');
+        return;
+      }
+
+      const btn = document.getElementById("btnCreateClient");
+      btn.disabled = true;
+      btn.innerText = "Menyimpan...";
+      try {
+        const res = await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (data.ok) {
+          if (data.clientId) appendClientHistory(data.clientId, "Drafting", "Project album baru dibuat oleh Admin.");
+          document.getElementById("addClientForm").reset();
+          showToast(data.message);
+          await loadDashboard();
+        } else {
+          showToast("Gagal: " + data.message);
+        }
+      } catch (err) {
+        showToast("Error saat menyimpan user klien.");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Simpan User & Buat Project";
+      }
+    }
+
+    function parseClientSpreads(client) {
+      try {
+        const arr = JSON.parse(client.spreadsJson || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    }
+
+    function extractUsedFiles(client) {
+      const spreads = parseClientSpreads(client);
+      const map = new Map();
+      spreads.forEach(function (sp, sIdx) {
+        const spreadNum = sp.id || (sIdx + 1);
+        (sp.slots || []).forEach(function (sl) {
+          if (!sl) return;
+          const fname = typeof sl === "string" ? sl.trim() : String(sl.fileName || sl.name || sl.photoId || "").trim();
+          if (!fname) return;
+          const key = fname.toLowerCase();
+          if (!map.has(key)) map.set(key, { fileName: fname, spreads: [spreadNum] });
+          else if (map.get(key).spreads.indexOf(spreadNum) === -1) map.get(key).spreads.push(spreadNum);
+        });
+      });
+      return Array.from(map.values());
+    }
+
+    function renderDashboard() {
+      const keyword = (document.getElementById("searchClientInput").value || "").trim().toLowerCase();
+      const filtered = clientsData.filter(function (c) {
+        return !keyword ||
+          String(c.clientName || "").toLowerCase().indexOf(keyword) !== -1 ||
+          String(c.username || "").toLowerCase().indexOf(keyword) !== -1 ||
+          String(c.clientId || "").toLowerCase().indexOf(keyword) !== -1;
+      });
+
+      const total = clientsData.length;
+      const printCount = clientsData.filter(function (c) { return ["printing", "done"].indexOf(String(c.status).toLowerCase()) !== -1; }).length;
+      const finalCount = clientsData.filter(function (c) { return ["submitted", "final"].indexOf(String(c.status).toLowerCase()) !== -1; }).length;
+      const draftCount = Math.max(0, total - printCount - finalCount);
+
+      document.getElementById("statTotal").innerText = total;
+      document.getElementById("statDraft").innerText = draftCount;
+      document.getElementById("statFinal").innerText = finalCount;
+      document.getElementById("statPrint").innerText = printCount;
+
+      const tbody = document.getElementById("clientTableBody");
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:24px;">Tidak ada project klien ditemukan.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(function (c) {
+        const spreads = parseClientSpreads(c);
+        const totalSpreads = c.totalSpreads || spreads.length || 1;
+        const filledSpreads = spreads.filter(function (sp) { return (sp.slots || []).some(function (s) { return s && (s.fileName || s.photoId); }); }).length;
+        const pct = Math.min(100, Math.round((filledSpreads / totalSpreads) * 100));
+        const usedFiles = extractUsedFiles(c);
+        const stLower = String(c.status || "Drafting").toLowerCase();
+        let stClass = "st-draft";
+        if (["submitted", "final"].indexOf(stLower) !== -1) stClass = "st-final";
+        else if (["printing", "done"].indexOf(stLower) !== -1) stClass = "st-print";
+
+        return (
+          '<tr>' +
+            '<td><div style="font-weight:600;">' + escapeHtml(c.clientName) + ' <span style="color:var(--muted); font-weight:400;">(' + escapeHtml(c.clientId) + ')</span></div>' +
+            '<div style="font-size:11.5px; color:var(--muted);">User: <code>' + escapeHtml(c.username) + '</code> • PIN: <code>' + escapeHtml(c.pin) + '</code></div></td>' +
+            '<td>' + escapeHtml(c.albumSpec) + '</td>' +
+            '<td><div style="font-size:12px;">' + filledSpreads + '/' + totalSpreads + ' spread (' + pct + '%) • <strong>' + usedFiles.length + ' file</strong></div>' +
+            '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + pct + '%"></div></div>' +
+            '<div style="font-size:11px; color:var(--muted); margin-top:3px;">Update: ' + escapeHtml(c.updatedAt || "-") + '</div></td>' +
+            '<td><span class="status-badge ' + stClass + '">' + escapeHtml(c.status || "Drafting") + '</span></td>' +
+            '<td><div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+              '<button onclick="openProjectModal(\'' + escapeAttr(c.clientId) + '\', \'files\')">🖼️ File &amp; History</button>' +
+              '<button onclick="openProjectModal(\'' + escapeAttr(c.clientId) + '\', \'edit\')">✏️ Edit</button>' +
+              '<button class="collector-btn" onclick="openCollectorForClient(\'' + escapeAttr(c.clientId) + '\')">📦 Collector</button>' +
+            '</div></td>' +
+          '</tr>'
+        );
+      }).join("");
+    }
+
+    function openProjectModal(clientId, tab) {
+      activeModalClientId = clientId;
+      activeModalTab = tab || "files";
+      document.getElementById("projectModal").classList.add("open");
+      renderModalContent();
+    }
+
+    function closeProjectModal() {
+      document.getElementById("projectModal").classList.remove("open");
+      activeModalClientId = null;
+    }
+
+    function switchModalTab(tab) {
+      activeModalTab = tab;
+      renderModalContent();
+    }
+
+    function renderModalContent() {
+      const c = clientsData.find(function (item) { return item.clientId === activeModalClientId; });
+      if (!c) return;
+
+      const usedFiles = extractUsedFiles(c);
+      const historyList = getClientHistory(c);
+
+      document.getElementById("modalProjectTitle").innerText = c.clientName + " (" + c.clientId + ")";
+      document.getElementById("modalProjectSub").innerText = "Spek: " + c.albumSpec + " • Folder GDrive: " + c.driveFolderId + " • Status: " + c.status;
+      document.getElementById("mTabFileCount").innerText = usedFiles.length;
+      document.getElementById("mTabHistCount").innerText = historyList.length;
+
+      document.querySelectorAll(".m-tab").forEach(function (btn) {
+        btn.classList.toggle("active", btn.dataset.mtab === activeModalTab);
+      });
+
+      const body = document.getElementById("modalBodyContent");
+
+      if (activeModalTab === "files") {
+        body.innerHTML =
+          '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">' +
+            '<span style="font-size:12.5px; color:var(--muted);">Daftar nama file foto yang dipilih klien di dalam layout:</span>' +
+            '<button onclick="copyProjectFilenames(\'' + escapeAttr(c.clientId) + '\')">📋 Copy Semua Nama File</button>' +
+          '</div>' +
+          '<div class="file-chip-list">' +
+            (usedFiles.length === 0
+              ? '<div style="color:var(--muted); font-size:13px;">Belum ada foto yang dipilih di layout klien ini.</div>'
+              : usedFiles.map(function (f, i) {
+                  return '<div class="file-row"><div><span style="color:var(--muted); margin-right:8px;">' + (i + 1) + '.</span><strong style="font-family:monospace;">' + escapeHtml(f.fileName) + '</strong></div><span style="font-size:11.5px; color:#93c5fd;">Spread ' + f.spreads.join(", ") + '</span></div>';
+                }).join("")
+            ) +
+          '</div>';
+      } else if (activeModalTab === "history") {
+        body.innerHTML =
+          '<form onsubmit="handleAddHistoryNote(event)" style="display:flex; gap:8px; margin-bottom:14px;">' +
+            '<input type="text" id="newHistoryNoteInput" placeholder="Tambah catatan history (misal: Revisi spread 4 selesai, siap cetak)..." required />' +
+            '<button type="submit" class="primary" style="white-space:nowrap;">+ Tambah Catatan</button>' +
+          '</form>' +
+          '<div>' +
+            historyList.map(function (h) {
+              return (
+                '<div class="history-item"><div>' +
+                  '<div style="font-size:11px; color:var(--muted);">' + escapeHtml(h.time) + ' • Status: <strong>' + escapeHtml(h.status || c.status) + '</strong></div>' +
+                  '<div style="font-size:13px; margin-top:3px;">' + escapeHtml(h.note) + '</div>' +
+                '</div>' +
+                (h.id !== "h-init" ? '<button style="padding:4px 8px; font-size:11px;" onclick="deleteHistoryEntry(\'' + escapeAttr(c.clientId) + '\', \'' + escapeAttr(h.id) + '\')">Hapus</button>' : '') +
+                '</div>'
+              );
+            }).join("") +
+          '</div>';
+      } else if (activeModalTab === "edit") {
+        body.innerHTML =
+          '<form onsubmit="handleSaveProjectEdit(event)">' +
+            '<div class="grid-2">' +
+              '<div class="form-group"><label>Nama Klien / Pasangan</label><input type="text" id="editClientName" value="' + escapeAttr(c.clientName) + '" required /></div>' +
+              '<div class="form-group"><label>Status Project</label><select id="editProjectStatus">' +
+                ["Drafting", "In Progress", "Submitted", "Printing", "Done"].map(function (st) {
+                  return '<option value="' + st + '" ' + (String(c.status).toLowerCase() === st.toLowerCase() ? "selected" : "") + '>' + st + '</option>';
+                }).join("") +
+              '</select></div>' +
+            '</div>' +
+            '<div class="grid-2">' +
+              '<div class="form-group"><label>Ukuran Album</label><select id="editAlbumSpec">' +
+                ["20x30 cm", "30x30 cm", "25x25 cm"].map(function (sp) {
+                  return '<option value="' + sp + '" ' + (c.albumSpec === sp ? "selected" : "") + '>' + sp + '</option>';
+                }).join("") +
+              '</select></div>' +
+              '<div class="form-group"><label>Folder Google Drive (Link atau ID)</label><input type="text" id="editDriveFolder" value="' + escapeAttr(c.driveFolderId) + '" required /></div>' +
+            '</div>' +
+            '<div class="form-group"><label>Catatan Perubahan History (Opsional)</label><input type="text" id="editHistoryReason" placeholder="Contoh: Klien konfirmasi layout final via WhatsApp" /></div>' +
+            '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;"><button type="submit" class="primary">💾 Simpan Perubahan Project</button></div>' +
+          '</form>';
+      }
+    }
+
+    function handleAddHistoryNote(e) {
+      e.preventDefault();
+      const c = clientsData.find(function (item) { return item.clientId === activeModalClientId; });
+      if (!c) return;
+      const note = document.getElementById("newHistoryNoteInput").value.trim();
+      if (!note) return;
+      appendClientHistory(c.clientId, c.status, note);
+      renderModalContent();
+      showToast("Catatan history project ditambahkan.");
+    }
+
+    async function handleSaveProjectEdit(e) {
+      e.preventDefault();
+      const idx = clientsData.findIndex(function (item) { return item.clientId === activeModalClientId; });
+      if (idx === -1) return;
+
+      const updatedName = document.getElementById("editClientName").value.trim();
+      const updatedStatus = document.getElementById("editProjectStatus").value;
+      const updatedSpec = document.getElementById("editAlbumSpec").value;
+      const updatedFolder = extractFolderId(document.getElementById("editDriveFolder").value);
+      const reason = document.getElementById("editHistoryReason").value.trim();
+      const now = new Date().toLocaleString("id-ID");
+
+      clientsData[idx] = Object.assign({}, clientsData[idx], {
+        clientName: updatedName, status: updatedStatus, albumSpec: updatedSpec, driveFolderId: updatedFolder, updatedAt: now
+      });
+
+      appendClientHistory(clientsData[idx].clientId, updatedStatus, reason || ("Data project diperbarui -> Status: " + updatedStatus + ", Ukuran: " + updatedSpec));
+      renderDashboard();
+      renderModalContent();
+
+      if (APPS_SCRIPT_URL) {
+        try {
+          const res = await fetch(APPS_SCRIPT_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "updateClientProject",
+              clientId: clientsData[idx].clientId,
+              clientName: updatedName, status: updatedStatus, albumSpec: updatedSpec, driveFolder: updatedFolder
+            })
+          });
+          const data = await res.json();
+          showToast(data.ok ? data.message : "Tersimpan lokal; gagal sync Sheets.");
+        } catch (err) {
+          showToast("Tersimpan lokal; gagal terhubung ke Google Sheets.");
+        }
+      } else {
+        showToast("Perubahan project tersimpan (Mode Demo).");
+      }
+    }
+
+    function copyProjectFilenames(clientId) {
+      const c = clientsData.find(function (item) { return item.clientId === clientId; });
+      if (!c) return;
+      const files = extractUsedFiles(c);
+      if (files.length === 0) return showToast("Tidak ada nama file untuk disalin.");
+      navigator.clipboard.writeText(files.map(function (f) { return f.fileName; }).join("\n")).then(function () {
+        showToast(files.length + " nama file berhasil disalin.");
+      });
+    }
+
+    function openCollectorForClient(clientId) {
+      const c = clientsData.find(function (item) { return item.clientId === clientId; });
+      if (!c) return;
+      localStorage.setItem("lxd_collector_handoff", JSON.stringify({
+        clientId: c.clientId, clientName: c.clientName, albumSpec: c.albumSpec,
+        status: c.status, spreadsJson: c.spreadsJson || "[]", appsScriptUrl: APPS_SCRIPT_URL || ""
+      }));
+      window.open("collector.html?clientId=" + encodeURIComponent(c.clientId), "_blank");
+    }
+
+    function launchCollectorFromModal() {
+      if (activeModalClientId) openCollectorForClient(activeModalClientId);
+    }
+
+    function downloadProofPdfFromModal() {
+      const c = clientsData.find(function (item) { return item.clientId === activeModalClientId; });
+      if (!c) return;
+      const spreads = parseClientSpreads(c);
+      const jsPDF = window.jspdf.jsPDF;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [297, 148.5] });
+
+      spreads.forEach(function (sp, sIdx) {
+        if (sIdx > 0) doc.addPage([297, 148.5], "landscape");
+        doc.setFontSize(10.5);
+        doc.text(c.clientName + " (" + c.albumSpec + ") — Spread " + (sp.id || (sIdx + 1)) + " [Status: " + c.status + "]", 10, 10);
+        const boxX = 10, boxY = 14, boxW = 277, boxH = 123;
+        doc.rect(boxX, boxY, boxW, boxH);
+        doc.line(boxX + boxW / 2, boxY, boxX + boxW / 2, boxY + boxH);
+
+        const slots = sp.slots || [];
+        const cols = Math.max(1, slots.length);
+        const gap = 4;
+        const slotW = (boxW - gap * (cols + 1)) / cols;
+        const slotH = boxH - gap * 2;
+
+        slots.forEach(function (sl, k) {
+          const sx = boxX + gap + k * (slotW + gap);
+          const sy = boxY + gap;
+          doc.rect(sx, sy, slotW, slotH);
+          const fname = (sl && (sl.fileName || sl.photoId)) ? String(sl.fileName || sl.photoId) : "(Kosong)";
+          doc.setFontSize(9);
+          doc.text("Slot " + (k + 1) + ": " + fname, sx + 3, sy + 9, { maxWidth: slotW - 6 });
+        });
+      });
+
+      const safeName = String(c.clientName || "klien").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      doc.save(safeName + "_Admin_Proof.pdf");
+    }
+
+    function escapeHtml(str) { return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function escapeAttr(str) { return String(str || "").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+
+    loadDashboard();
+  </script>
+</body>
+</html>
