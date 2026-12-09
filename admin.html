@@ -454,7 +454,7 @@
       }
 
       tabsEl.innerHTML = tabs.map(function (t) {
-        return '<button type="button" class="m-tab ' + (t.id === activeAccountTab ? "active" : "") + '" onclick="activeAccountTab='' + t.id + ''; renderAccountModal();">' + t.label + '</button>';
+        return '<button type="button" class="m-tab ' + (t.id === activeAccountTab ? "active" : "") + '" onclick="activeAccountTab=\'' + t.id + '\'; renderAccountModal();">' + t.label + '</button>';
       }).join("");
 
       if (activeAccountTab === "users" && canManageUsers()) {
@@ -489,8 +489,8 @@
                     '<div style="font-size:11.5px; color:var(--muted); margin-top:2px;">Username: <code>' + escapeHtml(u.username) + '</code>' + (isSelf ? ' • (Akun Aktif)' : '') + '</div>' +
                   '</div>' +
                   '<div style="display:flex; gap:6px;">' +
-                    '<button type="button" onclick="editingUserId='' + escapeAttr(u.id) + ''; renderAccountModal();">✏️ Edit</button>' +
-                    (!isSelf ? '<button type="button" onclick="deleteAdminUser('' + escapeAttr(u.id) + '')">Hapus</button>' : '') +
+                    '<button type="button" onclick="editingUserId=\'' + escapeAttr(u.id) + '\'; renderAccountModal();">✏️ Edit</button>' +
+                    (!isSelf ? '<button type="button" onclick="deleteAdminUser(\'' + escapeAttr(u.id) + '\')">Hapus</button>' : '') +
                   '</div>' +
                 '</div>'
               );
