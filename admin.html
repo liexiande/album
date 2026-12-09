@@ -133,11 +133,18 @@
         <div class="grid-2">
           <div class="form-group">
             <label>Ukuran Album</label>
-            <select id="newAlbumSpec">
+            <select id="newAlbumSpec" onchange="toggleCustomAlbumSizeInput()">
               <option value="20x30 cm">20x30 cm (Spread 40x30)</option>
               <option value="30x30 cm">30x30 cm (Spread 60x30)</option>
               <option value="25x25 cm">25x25 cm (Spread 50x25)</option>
+              <option value="CUSTOM">Custom Size (cm)...</option>
             </select>
+            <div id="customAlbumSizeBox" style="display:none; margin-top:8px; gap:6px; align-items:center;">
+              <input type="number" id="customSingleW" placeholder="Lebar (cm)" min="5" max="100" step="0.5" style="width:90px; padding:7px 9px; font-size:12.5px;" />
+              <span style="font-size:12px; color:var(--muted);">×</span>
+              <input type="number" id="customSingleH" placeholder="Tinggi (cm)" min="5" max="100" step="0.5" style="width:90px; padding:7px 9px; font-size:12.5px;" />
+              <span style="font-size:11px; color:var(--muted);">cm</span>
+            </div>
           </div>
           <div class="form-group">
             <label>Jumlah Spread</label>
@@ -207,6 +214,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
+    // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby5PBG6eXv3Msk6hhZ_SXCBaOBi-gJEWkmREc73i5pRfyWvKX4tjUAIqZQHPkTza_wrgg/exec";
 
     let clientsData = [
@@ -295,6 +303,32 @@
       }
     }
 
+    function toggleCustomAlbumSizeInput() {
+      const sel = document.getElementById("newAlbumSpec");
+      const box = document.getElementById("customAlbumSizeBox");
+      if (!sel || !box) return;
+      const isCustom = sel.value === "CUSTOM";
+      box.style.display = isCustom ? "flex" : "none";
+      if (isCustom) {
+        const wInp = document.getElementById("customSingleW");
+        const hInp = document.getElementById("customSingleH");
+        if (wInp && !wInp.value) wInp.value = "24";
+        if (hInp && !hInp.value) hInp.value = "30";
+      }
+    }
+
+    function resolveAlbumSpecValue() {
+      const sel = document.getElementById("newAlbumSpec");
+      if (!sel) return "20x30 cm";
+      if (sel.value !== "CUSTOM") return sel.value;
+      const wVal = parseFloat(document.getElementById("customSingleW").value);
+      const hVal = parseFloat(document.getElementById("customSingleH").value);
+      if (!isNaN(wVal) && wVal > 0 && !isNaN(hVal) && hVal > 0) {
+        return wVal + "x" + hVal + " cm";
+      }
+      return "20x30 cm";
+    }
+
     async function handleCreateClient(e) {
       e.preventDefault();
       const payload = {
@@ -303,7 +337,7 @@
         username: document.getElementById("newUsername").value.trim().toLowerCase(),
         pin: document.getElementById("newPin").value.trim(),
         driveFolder: document.getElementById("newDriveFolder").value.trim(),
-        albumSpec: document.getElementById("newAlbumSpec").value,
+        albumSpec: resolveAlbumSpecValue(),
         totalSpreads: Number(document.getElementById("newTotalSpreads").value || 15)
       };
 
