@@ -812,6 +812,7 @@
               '<button onclick="openProjectModal(\'' + escapeAttr(c.clientId) + '\', \'files\')">🖼️ File &amp; History</button>' +
               '<button onclick="openProjectModal(\'' + escapeAttr(c.clientId) + '\', \'edit\')">✏️ Edit</button>' +
               '<button class="collector-btn" onclick="openCollectorForClient(\'' + escapeAttr(c.clientId) + '\')">📦 Collector</button>' +
+              '<button style="color:#fca5a5; border-color:rgba(239,68,68,0.35);" title="Hapus Project" onclick="handleDeleteProject(\'' + escapeAttr(c.clientId) + '\')">🗑️</button>' +
             '</div></td>' +
           '</tr>'
         );
@@ -886,6 +887,14 @@
             }).join("") +
           '</div>';
       } else if (activeModalTab === "edit") {
+        const presets = ["20x30 cm", "30x30 cm", "25x25 cm"];
+        const isPreset = presets.indexOf(c.albumSpec) !== -1;
+        const dimMatch = String(c.albumSpec || "20x30 cm").match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
+        const curW = dimMatch ? dimMatch[1] : "20";
+        const curH = dimMatch ? dimMatch[2] : "30";
+        const spreadsArr = parseClientSpreads(c);
+        const curTotalSpreads = c.totalSpreads || spreadsArr.length || 15;
+
         body.innerHTML =
           '<form onsubmit="handleSaveProjectEdit(event)">' +
             '<div class="grid-2">' +
@@ -897,15 +906,35 @@
               '</select></div>' +
             '</div>' +
             '<div class="grid-2">' +
-              '<div class="form-group"><label>Ukuran Album</label><select id="editAlbumSpec">' +
-                ["20x30 cm", "30x30 cm", "25x25 cm"].map(function (sp) {
-                  return '<option value="' + sp + '" ' + (c.albumSpec === sp ? "selected" : "") + '>' + sp + '</option>';
-                }).join("") +
-              '</select></div>' +
-              '<div class="form-group"><label>Folder Google Drive (Link atau ID)</label><input type="text" id="editDriveFolder" value="' + escapeAttr(c.driveFolderId) + '" required /></div>' +
+              '<div class="form-group"><label>Username Login Klien</label><input type="text" id="editUsername" value="' + escapeAttr(c.username) + '" required /></div>' +
+              '<div class="form-group"><label>PIN Akses Klien</label><input type="text" id="editPin" value="' + escapeAttr(c.pin) + '" required /></div>' +
             '</div>' +
-            '<div class="form-group"><label>Catatan Perubahan History (Opsional)</label><input type="text" id="editHistoryReason" placeholder="Contoh: Klien konfirmasi layout final via WhatsApp" /></div>' +
-            '<div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;"><button type="submit" class="primary">💾 Simpan Perubahan Project</button></div>' +
+            '<div class="grid-2">' +
+              '<div class="form-group"><label>Ukuran Album (Single Page)</label>' +
+                '<select id="editAlbumSpec" onchange="toggleEditCustomSize()">' +
+                  presets.map(function (sp) {
+                    return '<option value="' + sp + '" ' + (isPreset && c.albumSpec === sp ? "selected" : "") + '>' + sp + '</option>';
+                  }).join("") +
+                  '<option value="CUSTOM" ' + (!isPreset ? "selected" : "") + '>Custom Size (cm)...</option>' +
+                '</select>' +
+                '<div id="editCustomSizeBox" style="display:' + (!isPreset ? "flex" : "none") + '; margin-top:8px; gap:6px; align-items:center;">' +
+                  '<input type="number" id="editCustomW" value="' + escapeAttr(curW) + '" placeholder="Lebar" min="5" max="150" step="0.5" style="width:90px;" />' +
+                  '<span style="font-size:12px; color:var(--muted);">×</span>' +
+                  '<input type="number" id="editCustomH" value="' + escapeAttr(curH) + '" placeholder="Tinggi" min="5" max="150" step="0.5" style="width:90px;" />' +
+                  '<span style="font-size:11px; color:var(--muted);">cm</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-group"><label>Jumlah Spread Album</label><input type="number" id="editTotalSpreads" value="' + escapeAttr(curTotalSpreads) + '" min="1" max="80" required /></div>' +
+            '</div>' +
+            '<div class="form-group"><label>Folder Google Drive (Link atau ID)</label><input type="text" id="editDriveFolder" value="' + escapeAttr(c.driveFolderId) + '" required /></div>' +
+            '<div class="form-group"><label>Catatan Perubahan History (Opsional)</label><input type="text" id="editHistoryReason" placeholder="Contoh: Ganti ukuran album ke 25x35 cm & tambah 5 spread" /></div>' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">' +
+              '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                '<button type="button" style="border-color:rgba(239,68,68,0.45); color:#fca5a5; background:rgba(239,68,68,0.12);" onclick="handleDeleteProject('' + escapeAttr(c.clientId) + '')">🗑️ Hapus Project</button>' +
+                '<button type="button" onclick="handleResetProjectSpreads('' + escapeAttr(c.clientId) + '')">↺ Reset Isi Layout</button>' +
+              '</div>' +
+              '<button type="submit" class="primary">💾 Simpan Perubahan Project</button>' +
+            '</div>' +
           '</form>';
       }
     }
@@ -921,23 +950,65 @@
       showToast("Catatan history project ditambahkan.");
     }
 
+    function toggleEditCustomSize() {
+      const sel = document.getElementById("editAlbumSpec");
+      const box = document.getElementById("editCustomSizeBox");
+      if (!sel || !box) return;
+      box.style.display = sel.value === "CUSTOM" ? "flex" : "none";
+    }
+
+    function resolveEditAlbumSpecValue() {
+      const sel = document.getElementById("editAlbumSpec");
+      if (!sel) return "20x30 cm";
+      if (sel.value !== "CUSTOM") return sel.value;
+      const wVal = parseFloat(document.getElementById("editCustomW").value);
+      const hVal = parseFloat(document.getElementById("editCustomH").value);
+      if (!isNaN(wVal) && wVal > 0 && !isNaN(hVal) && hVal > 0) {
+        return wVal + "x" + hVal + " cm";
+      }
+      return "20x30 cm";
+    }
+
     async function handleSaveProjectEdit(e) {
       e.preventDefault();
+      if (!canEditProjects()) return showToast("Role Viewer tidak memiliki izin mengedit project.");
       const idx = clientsData.findIndex(function (item) { return item.clientId === activeModalClientId; });
       if (idx === -1) return;
 
       const updatedName = document.getElementById("editClientName").value.trim();
+      const updatedUsername = document.getElementById("editUsername").value.trim().toLowerCase();
+      const updatedPin = document.getElementById("editPin").value.trim();
       const updatedStatus = document.getElementById("editProjectStatus").value;
-      const updatedSpec = document.getElementById("editAlbumSpec").value;
+      const updatedSpec = resolveEditAlbumSpecValue();
+      const updatedTotalSpreads = Math.max(1, parseInt(document.getElementById("editTotalSpreads").value || "15", 10));
       const updatedFolder = extractFolderId(document.getElementById("editDriveFolder").value);
       const reason = document.getElementById("editHistoryReason").value.trim();
       const now = new Date().toLocaleString("id-ID");
 
+      // Adjust spreads array length if totalSpreads changed
+      let curSpreads = parseClientSpreads(clientsData[idx]);
+      if (curSpreads.length < updatedTotalSpreads) {
+        for (let k = curSpreads.length; k < updatedTotalSpreads; k++) {
+          curSpreads.push({ id: k + 1, template: "tpl-2-even", slots: [{ fileName: "" }, { fileName: "" }] });
+        }
+      } else if (curSpreads.length > updatedTotalSpreads) {
+        curSpreads = curSpreads.slice(0, updatedTotalSpreads);
+      }
+      const nextSpreadsJson = JSON.stringify(curSpreads);
+
       clientsData[idx] = Object.assign({}, clientsData[idx], {
-        clientName: updatedName, status: updatedStatus, albumSpec: updatedSpec, driveFolderId: updatedFolder, updatedAt: now
+        clientName: updatedName,
+        username: updatedUsername,
+        pin: updatedPin,
+        status: updatedStatus,
+        albumSpec: updatedSpec,
+        totalSpreads: updatedTotalSpreads,
+        spreadsJson: nextSpreadsJson,
+        driveFolderId: updatedFolder,
+        updatedAt: now
       });
 
-      appendClientHistory(clientsData[idx].clientId, updatedStatus, reason || ("Data project diperbarui -> Status: " + updatedStatus + ", Ukuran: " + updatedSpec));
+      appendClientHistory(clientsData[idx].clientId, updatedStatus, reason || ("Data project diperbarui -> Status: " + updatedStatus + ", Ukuran: " + updatedSpec + ", Spread: " + updatedTotalSpreads));
       renderDashboard();
       renderModalContent();
 
@@ -948,16 +1019,95 @@
             body: JSON.stringify({
               action: "updateClientProject",
               clientId: clientsData[idx].clientId,
-              clientName: updatedName, status: updatedStatus, albumSpec: updatedSpec, driveFolder: updatedFolder
+              clientName: updatedName,
+              username: updatedUsername,
+              pin: updatedPin,
+              status: updatedStatus,
+              albumSpec: updatedSpec,
+              totalSpreads: updatedTotalSpreads,
+              spreadsJson: nextSpreadsJson,
+              driveFolder: updatedFolder
             })
           });
           const data = await res.json();
-          showToast(data.ok ? data.message : "Tersimpan lokal; gagal sync Sheets.");
+          showToast(data.ok ? (data.message || "Perubahan tersimpan ke Sheets.") : "Tersimpan lokal; gagal sync Sheets.");
         } catch (err) {
           showToast("Tersimpan lokal; gagal terhubung ke Google Sheets.");
         }
       } else {
         showToast("Perubahan project tersimpan (Mode Demo).");
+      }
+    }
+
+    async function handleResetProjectSpreads(clientId) {
+      if (!canEditProjects()) return showToast("Role Viewer tidak memiliki izin.");
+      const idx = clientsData.findIndex(function (item) { return item.clientId === clientId; });
+      if (idx === -1) return;
+      if (!confirm("Kosongkan semua foto di layout milik " + clientsData[idx].clientName + "?")) return;
+
+      const count = clientsData[idx].totalSpreads || parseClientSpreads(clientsData[idx]).length || 15;
+      const emptySpreads = Array.from({ length: count }, function (_, i) {
+        return { id: i + 1, template: "tpl-2-even", slots: [{ fileName: "" }, { fileName: "" }] };
+      });
+      clientsData[idx].spreadsJson = JSON.stringify(emptySpreads);
+      clientsData[idx].selectedCount = 0;
+      clientsData[idx].status = "Drafting";
+      clientsData[idx].updatedAt = new Date().toLocaleString("id-ID");
+
+      appendClientHistory(clientId, "Drafting", "Layout spread direset / dikosongkan oleh Admin.");
+      renderDashboard();
+      renderModalContent();
+
+      if (APPS_SCRIPT_URL) {
+        try {
+          await fetch(APPS_SCRIPT_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "saveLayout",
+              clientId: clientId,
+              spreadsJson: clientsData[idx].spreadsJson,
+              selectedCount: 0,
+              totalSpreads: count,
+              status: "Drafting"
+            })
+          });
+          showToast("Layout project berhasil direset.");
+        } catch (e) {
+          showToast("Layout direset lokal.");
+        }
+      } else {
+        showToast("Layout project berhasil direset.");
+      }
+    }
+
+    async function handleDeleteProject(clientId) {
+      if (!canEditProjects()) return showToast("Role Viewer tidak memiliki izin menghapus project.");
+      const idx = clientsData.findIndex(function (item) { return item.clientId === clientId; });
+      if (idx === -1) return;
+      const target = clientsData[idx];
+      if (!confirm("Hapus permanen project '" + target.clientName + "' (" + target.clientId + ")?")) return;
+
+      clientsData.splice(idx, 1);
+      localStorage.removeItem(getHistoryStorageKey(clientId));
+      closeProjectModal();
+      renderDashboard();
+
+      if (APPS_SCRIPT_URL) {
+        try {
+          const res = await fetch(APPS_SCRIPT_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "deleteClientProject",
+              clientId: clientId
+            })
+          });
+          const data = await res.json();
+          showToast(data.ok ? (data.message || "Project dihapus dari Sheets.") : "Project dihapus dari daftar.");
+        } catch (err) {
+          showToast("Project dihapus dari tampilan (cek Sheets jika action deleteClientProject belum dipasang).");
+        }
+      } else {
+        showToast("Project '" + target.clientName + "' berhasil dihapus.");
       }
     }
 
