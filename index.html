@@ -277,6 +277,7 @@
       <div class="floating-toolbar">
         <strong id="spreadHeading" style="font-size: 13px; padding: 0 4px;">Spread 1</strong>
         <div class="toolbar-divider"></div>
+        <button onclick="openAlbumSizeModal()" title="Ubah Ukuran Album (cm)">📐 Ukuran Album</button>
         <button onclick="cycleTemplate()">🔀 Ganti Layout</button>
         <button onclick="clearSpread()">🗑️ Kosongkan</button>
         <button onclick="deleteCurrentSpread()">✖ Hapus Spread</button>
@@ -362,6 +363,46 @@
       </div>
       <div class="pdf-modal-body">
         <iframe id="pdfPreviewFrame" class="pdf-preview-frame" title="Preview PDF Layout"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <div class="pdf-modal-backdrop" id="albumSizeModal" onclick="if(event.target===this) closeAlbumSizeModal()">
+    <div class="pdf-modal-card" style="max-width:440px; height:auto;">
+      <div class="pdf-modal-header">
+        <div>
+          <div class="pdf-modal-title">📐 Ubah Ukuran Album (Single Page)</div>
+          <div style="font-size:11px; color:var(--muted); margin-top:2px;">Rasio spread &amp; ekspor PDF menyesuaikan otomatis</div>
+        </div>
+        <button onclick="closeAlbumSizeModal()">✕</button>
+      </div>
+      <div style="padding:16px; background:var(--panel); color:var(--text);">
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+          <button type="button" onclick="applyPresetAlbumSize(20, 30)">20 × 30 cm</button>
+          <button type="button" onclick="applyPresetAlbumSize(25, 25)">25 × 25 cm</button>
+          <button type="button" onclick="applyPresetAlbumSize(30, 30)">30 × 30 cm</button>
+          <button type="button" onclick="applyPresetAlbumSize(20, 25)">20 × 25 cm</button>
+          <button type="button" onclick="applyPresetAlbumSize(25, 35)">25 × 35 cm</button>
+          <button type="button" onclick="applyPresetAlbumSize(30, 40)">30 × 40 cm</button>
+        </div>
+        <form onsubmit="handleCustomAlbumSizeSubmit(event)">
+          <div style="display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:end; margin-bottom:10px;">
+            <div>
+              <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Lebar 1 Halaman (cm)</label>
+              <input type="number" id="modalAlbumW" min="5" max="150" step="0.5" required style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:8px 10px; border-radius:7px;" />
+            </div>
+            <div style="padding-bottom:9px; color:var(--muted); font-weight:600;">×</div>
+            <div>
+              <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Tinggi (cm)</label>
+              <input type="number" id="modalAlbumH" min="5" max="150" step="0.5" required style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:8px 10px; border-radius:7px;" />
+            </div>
+          </div>
+          <div id="albumSpreadPreviewLabel" style="font-size:12px; color:#93c5fd; margin-bottom:14px;">Ukuran Spread Terbuka: 40 × 30 cm</div>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" onclick="closeAlbumSizeModal()">Batal</button>
+            <button type="submit" class="primary">💾 Terapkan Ukuran</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
@@ -800,6 +841,73 @@
       canvas.style.aspectRatio = parseSpreadAspectRatio(albumSpec);
     }
 
+    function updateSpreadSizePreviewText() {
+      const w = parseFloat(document.getElementById("modalAlbumW").value) || 20;
+      const h = parseFloat(document.getElementById("modalAlbumH").value) || 30;
+      const lbl = document.getElementById("albumSpreadPreviewLabel");
+      if (lbl) {
+        lbl.innerText = "Ukuran Single: " + w + " × " + h + " cm  |  Spread Terbuka: " + (w * 2) + " × " + h + " cm";
+      }
+    }
+
+    function openAlbumSizeModal() {
+      const spec = (currentClient && currentClient.albumSpec) ? currentClient.albumSpec : "20x30 cm";
+      const m = String(spec).match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
+      const wEl = document.getElementById("modalAlbumW");
+      const hEl = document.getElementById("modalAlbumH");
+      wEl.value = m ? m[1] : "20";
+      hEl.value = m ? m[2] : "30";
+      wEl.oninput = updateSpreadSizePreviewText;
+      hEl.oninput = updateSpreadSizePreviewText;
+      updateSpreadSizePreviewText();
+      document.getElementById("albumSizeModal").classList.add("open");
+    }
+
+    function closeAlbumSizeModal() {
+      document.getElementById("albumSizeModal").classList.remove("open");
+    }
+
+    function applyPresetAlbumSize(w, h) {
+      document.getElementById("modalAlbumW").value = w;
+      document.getElementById("modalAlbumH").value = h;
+      updateSpreadSizePreviewText();
+    }
+
+    async function handleCustomAlbumSizeSubmit(e) {
+      e.preventDefault();
+      const w = parseFloat(document.getElementById("modalAlbumW").value);
+      const h = parseFloat(document.getElementById("modalAlbumH").value);
+      if (isNaN(w) || w <= 0 || isNaN(h) || h <= 0) {
+        return showToast("Masukkan angka lebar dan tinggi yang valid.");
+      }
+      const newSpec = w + "x" + h + " cm";
+      if (currentClient) {
+        currentClient.albumSpec = newSpec;
+        localStorage.setItem("lxd_client_session", JSON.stringify(currentClient));
+        document.getElementById("clientBadge").innerText = currentClient.clientName + " • " + newSpec;
+      }
+      applySpreadAspectRatioFromSpec(newSpec);
+      renderAll();
+      closeAlbumSizeModal();
+      showToast("Ukuran album diubah ke " + newSpec + " (Spread " + (w * 2) + "×" + h + " cm).");
+
+      if (APPS_SCRIPT_URL && currentClient && currentClient.clientId && currentClient.clientId !== "CL-DEMO") {
+        try {
+          await fetch(APPS_SCRIPT_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "updateClientProject",
+              clientId: currentClient.clientId,
+              clientName: currentClient.clientName,
+              status: currentClient.status || "Drafting",
+              albumSpec: newSpec,
+              driveFolder: currentClient.driveFolderId
+            })
+          });
+        } catch (err) {}
+      }
+    }
+
     function computeEffectiveScale(slot, slotEl) {
       const userScale = Number(slot.scale || 1);
       const rot = ((Number(slot.rotation || 0) % 360) + 360) % 360;
@@ -1177,12 +1285,16 @@
     async function createClientLayoutPdfDoc(onProgress) {
       if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("Library jsPDF belum termuat.");
       const jsPDF = window.jspdf.jsPDF;
-      const pageWmm = 297;
-      const pageHmm = 148.5;
-      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [pageWmm, pageHmm] });
-
       const clientName = currentClient && currentClient.clientName ? currentClient.clientName : "Klien";
       const albumSpec = currentClient && currentClient.albumSpec ? currentClient.albumSpec : "20x30 cm";
+      const dimMatch = String(albumSpec).match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
+      const singleW = dimMatch ? parseFloat(dimMatch[1]) : 20;
+      const singleH = dimMatch ? parseFloat(dimMatch[2]) : 30;
+      const spreadRatio = Math.max(0.8, Math.min(3.5, (singleW * 2) / singleH));
+
+      const pageWmm = 297;
+      const pageHmm = Math.round((pageWmm / spreadRatio) * 10) / 10;
+      const doc = new jsPDF({ orientation: pageWmm >= pageHmm ? "landscape" : "portrait", unit: "mm", format: [pageWmm, pageHmm] });
 
       // Preload unique photo URLs so rendering all spreads is fast and consistent
       const uniqueUrls = Array.from(new Set(
@@ -1197,7 +1309,7 @@
       }
 
       const pxW = 1600;
-      const pxH = 800;
+      const pxH = Math.round(pxW / spreadRatio);
       const offCanvas = document.createElement("canvas");
       offCanvas.width = pxW;
       offCanvas.height = pxH;
