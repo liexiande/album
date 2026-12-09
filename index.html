@@ -107,19 +107,45 @@
       pointer-events: none; z-index: 15;
     }
 
-    .tpl-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
-    .tpl-2-even { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
-    .tpl-2-asym { grid-template-columns: 1.42fr 0.58fr; grid-template-rows: 1fr; }
-    .tpl-3-left-big { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-    .tpl-3-left-big .slot:nth-child(1) { grid-row: span 2; }
-    .tpl-3-right-big { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-    .tpl-3-right-big .slot:nth-child(2) { grid-row: span 2; }
-    .tpl-4-grid { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .spread-canvas.freeform-mode { display: block; padding: 0; gap: 0; }
 
     .slot {
       background: #f3f5f8; border: 1.5px dashed #cbd5e1; border-radius: 2px;
       position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
-      color: #64748b; font-size: 12px; user-select: none;
+      color: #64748b; font-size: 11px; user-select: none;
+    }
+    .spread-canvas.freeform-mode .slot {
+      position: absolute;
+    }
+
+    .tpl-picker-bar {
+      width: 100%; max-width: 780px; margin-bottom: 10px;
+      background: rgba(21, 24, 32, 0.9); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .tpl-count-pills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .tpl-count-btn {
+      padding: 3px 8px; font-size: 11px; border-radius: 6px; background: var(--bg-app);
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .tpl-count-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tpl-thumb-strip {
+      display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px;
+    }
+    .tpl-thumb-card {
+      flex-shrink: 0; width: 76px; background: var(--bg-app); border: 1.5px solid var(--border);
+      border-radius: 6px; padding: 4px; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+    }
+    .tpl-thumb-card:hover { border-color: #60a5fa; }
+    .tpl-thumb-card.active { border-color: var(--accent); background: rgba(59,130,246,0.14); }
+    .tpl-thumb-box {
+      width: 100%; height: 32px; background: #fff; border-radius: 2px; position: relative; overflow: hidden;
+    }
+    .tpl-thumb-cell {
+      position: absolute; background: #93c5fd; border: 1px solid #1d4ed8; box-sizing: border-box;
+    }
+    .tpl-thumb-label {
+      font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .slot.filled { border: none; background: #e2e8f0; }
     .slot.selected-slot { outline: 2.5px solid var(--accent); z-index: 8; }
@@ -265,7 +291,12 @@
         </div>
       </div>
 
-      <div class="spread-canvas tpl-2-even" id="spreadCanvas"></div>
+      <div class="tpl-picker-bar" id="tplPickerBar">
+        <div class="tpl-count-pills" id="tplCountPills"></div>
+        <div class="tpl-thumb-strip" id="tplThumbStrip"></div>
+      </div>
+
+      <div class="spread-canvas freeform-mode" id="spreadCanvas"></div>
 
       <div class="helper-hint">
         Drag foto ke kotak • Geser foto di kotak untuk atur crop • Tahan Shift + drag untuk tukar posisi • Scroll di kotak untuk zoom
@@ -338,14 +369,171 @@
   <div class="toast" id="toastBox"></div>
 
   <script>
+    // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby5PBG6eXv3Msk6hhZ_SXCBaOBi-gJEWkmREc73i5pRfyWvKX4tjUAIqZQHPkTza_wrgg/exec";
 
-    const TEMPLATES = {
-      1: ["tpl-1"],
-      2: ["tpl-2-even", "tpl-2-asym"],
-      3: ["tpl-3-left-big", "tpl-3-right-big"],
-      4: ["tpl-4-grid"]
-    };
+    const TEMPLATE_DEFS = [
+      // 1 Foto
+      { id: "tpl-1-full", count: 1, name: "1 Full Bleed", slots: [{ x: 0, y: 0, w: 100, h: 100 }] },
+      { id: "tpl-1-left", count: 1, name: "1 Kiri (Hal Kiri)", slots: [{ x: 0, y: 0, w: 50, h: 100 }] },
+      { id: "tpl-1-right", count: 1, name: "1 Kanan (Hal Kanan)", slots: [{ x: 50, y: 0, w: 50, h: 100 }] },
+      { id: "tpl-1-center", count: 1, name: "1 Editorial Center", slots: [{ x: 14, y: 10, w: 72, h: 80 }] },
+
+      // 2 Foto
+      { id: "tpl-2-even", count: 2, name: "2 Seimbang (50/50)", slots: [{ x: 0, y: 0, w: 50, h: 100 }, { x: 50, y: 0, w: 50, h: 100 }] },
+      { id: "tpl-2-asym-l", count: 2, name: "2 Asimetris Kiri Besar", slots: [{ x: 0, y: 0, w: 64, h: 100 }, { x: 64, y: 0, w: 36, h: 100 }] },
+      { id: "tpl-2-asym-r", count: 2, name: "2 Asimetris Kanan Besar", slots: [{ x: 0, y: 0, w: 36, h: 100 }, { x: 36, y: 0, w: 64, h: 100 }] },
+      { id: "tpl-2-stack", count: 2, name: "2 Bertumpuk Atas-Bawah", slots: [{ x: 0, y: 0, w: 100, h: 50 }, { x: 0, y: 50, w: 100, h: 50 }] },
+
+      // 3 Foto
+      { id: "tpl-3-left-big", count: 3, name: "3 Hero Kiri + 2 Kanan", slots: [{ x: 0, y: 0, w: 56, h: 100 }, { x: 56, y: 0, w: 44, h: 50 }, { x: 56, y: 50, w: 44, h: 50 }] },
+      { id: "tpl-3-right-big", count: 3, name: "3 2 Kiri + Hero Kanan", slots: [{ x: 0, y: 0, w: 44, h: 50 }, { x: 0, y: 50, w: 44, h: 50 }, { x: 44, y: 0, w: 56, h: 100 }] },
+      { id: "tpl-3-cols", count: 3, name: "3 Kolom Vertikal", slots: [{ x: 0, y: 0, w: 33.33, h: 100 }, { x: 33.33, y: 0, w: 33.34, h: 100 }, { x: 66.67, y: 0, w: 33.33, h: 100 }] },
+      { id: "tpl-3-banner-bottom", count: 3, name: "3 2 Atas + Banner Bawah", slots: [{ x: 0, y: 0, w: 50, h: 58 }, { x: 50, y: 0, w: 50, h: 58 }, { x: 0, y: 58, w: 100, h: 42 }] },
+
+      // 4 Foto
+      { id: "tpl-4-grid", count: 4, name: "4 Grid 2x2", slots: [{ x: 0, y: 0, w: 50, h: 50 }, { x: 50, y: 0, w: 50, h: 50 }, { x: 0, y: 50, w: 50, h: 50 }, { x: 50, y: 50, w: 50, h: 50 }] },
+      { id: "tpl-4-hero-left", count: 4, name: "4 Hero Kiri + 3 Kanan", slots: [{ x: 0, y: 0, w: 52, h: 100 }, { x: 52, y: 0, w: 48, h: 33.33 }, { x: 52, y: 33.33, w: 48, h: 33.34 }, { x: 52, y: 66.67, w: 48, h: 33.33 }] },
+      { id: "tpl-4-cols", count: 4, name: "4 Kolom Strip", slots: [{ x: 0, y: 0, w: 25, h: 100 }, { x: 25, y: 0, w: 25, h: 100 }, { x: 50, y: 0, w: 25, h: 100 }, { x: 75, y: 0, w: 25, h: 100 }] },
+
+      // 5 Foto
+      { id: "tpl-5-hero-top", count: 5, name: "5 Hero Atas + 4 Bawah", slots: [{ x: 0, y: 0, w: 100, h: 56 }, { x: 0, y: 56, w: 25, h: 44 }, { x: 25, y: 56, w: 25, h: 44 }, { x: 50, y: 56, w: 25, h: 44 }, { x: 75, y: 56, w: 25, h: 44 }] },
+      { id: "tpl-5-center-focus", count: 5, name: "5 2 Kiri + 1 Tengah + 2 Kanan", slots: [{ x: 0, y: 0, w: 24, h: 50 }, { x: 0, y: 50, w: 24, h: 50 }, { x: 24, y: 0, w: 52, h: 100 }, { x: 76, y: 0, w: 24, h: 50 }, { x: 76, y: 50, w: 24, h: 50 }] },
+
+      // 6 Foto
+      { id: "tpl-6-3x2", count: 6, name: "6 Grid 3x2", slots: Array.from({ length: 6 }, function (_, i) {
+        return { x: ((i % 3) * 100) / 3, y: Math.floor(i / 3) * 50, w: 100 / 3, h: 50 };
+      }) },
+      { id: "tpl-6-hero-side", count: 6, name: "6 Hero Kiri + 5 Kanan", slots: [
+        { x: 0, y: 0, w: 44, h: 100 },
+        { x: 44, y: 0, w: 28, h: 50 }, { x: 72, y: 0, w: 28, h: 50 },
+        { x: 44, y: 50, w: 18.66, h: 50 }, { x: 62.66, y: 50, w: 18.67, h: 50 }, { x: 81.33, y: 50, w: 18.67, h: 50 }
+      ] },
+
+      // 7 Foto
+      { id: "tpl-7-story", count: 7, name: "7 Editorial 3+4", slots: [
+        { x: 0, y: 0, w: 33.33, h: 50 }, { x: 33.33, y: 0, w: 33.34, h: 50 }, { x: 66.67, y: 0, w: 33.33, h: 50 },
+        { x: 0, y: 50, w: 25, h: 50 }, { x: 25, y: 50, w: 25, h: 50 }, { x: 50, y: 50, w: 25, h: 50 }, { x: 75, y: 50, w: 25, h: 50 }
+      ] },
+
+      // 8 Foto
+      { id: "tpl-8-4x2", count: 8, name: "8 Grid 4x2", slots: Array.from({ length: 8 }, function (_, i) {
+        return { x: (i % 4) * 25, y: Math.floor(i / 4) * 50, w: 25, h: 50 };
+      }) },
+
+      // 9 Foto
+      { id: "tpl-9-3x3", count: 9, name: "9 Grid 3x3", slots: Array.from({ length: 9 }, function (_, i) {
+        return { x: ((i % 3) * 100) / 3, y: (Math.floor(i / 3) * 100) / 3, w: 100 / 3, h: 100 / 3 };
+      }) },
+
+      // 10 Foto
+      { id: "tpl-10-5x2", count: 10, name: "10 Grid 5x2", slots: Array.from({ length: 10 }, function (_, i) {
+        return { x: (i % 5) * 20, y: Math.floor(i / 5) * 50, w: 20, h: 50 };
+      }) },
+
+      // 12 Foto
+      { id: "tpl-12-6x2", count: 12, name: "12 Grid 6x2", slots: Array.from({ length: 12 }, function (_, i) {
+        return { x: ((i % 6) * 100) / 6, y: Math.floor(i / 6) * 50, w: 100 / 6, h: 50 };
+      }) },
+      { id: "tpl-12-4x3", count: 12, name: "12 Grid 4x3", slots: Array.from({ length: 12 }, function (_, i) {
+        return { x: (i % 4) * 25, y: (Math.floor(i / 4) * 100) / 3, w: 25, h: 100 / 3 };
+      }) },
+
+      // 15 Foto
+      { id: "tpl-15-5x3", count: 15, name: "15 Grid 5x3", slots: Array.from({ length: 15 }, function (_, i) {
+        return { x: (i % 5) * 20, y: (Math.floor(i / 5) * 100) / 3, w: 20, h: 100 / 3 };
+      }) },
+
+      // 16 Foto
+      { id: "tpl-16-4x4", count: 16, name: "16 Grid 4x4", slots: Array.from({ length: 16 }, function (_, i) {
+        return { x: (i % 4) * 25, y: Math.floor(i / 4) * 25, w: 25, h: 25 };
+      }) },
+
+      // 20 Foto
+      { id: "tpl-20-5x4", count: 20, name: "20 Grid 5x4", slots: Array.from({ length: 20 }, function (_, i) {
+        return { x: (i % 5) * 20, y: Math.floor(i / 5) * 25, w: 20, h: 25 };
+      }) },
+      { id: "tpl-20-10x2", count: 20, name: "20 Strip 10x2", slots: Array.from({ length: 20 }, function (_, i) {
+        return { x: (i % 10) * 10, y: Math.floor(i / 10) * 50, w: 10, h: 50 };
+      }) }
+    ];
+
+    let activeTemplateCountFilter = null;
+
+    function getTemplateDef(tplId, slotCount) {
+      const found = TEMPLATE_DEFS.find(function (t) { return t.id === tplId; });
+      if (found) return found;
+      const byCount = TEMPLATE_DEFS.find(function (t) { return t.count === slotCount; });
+      if (byCount) return byCount;
+      const n = Math.min(20, Math.max(1, slotCount || 2));
+      const cols = Math.ceil(Math.sqrt(n));
+      const rows = Math.ceil(n / cols);
+      return {
+        id: "tpl-auto-" + n,
+        count: n,
+        name: n + " Auto Grid",
+        slots: Array.from({ length: n }, function (_, i) {
+          return { x: ((i % cols) * 100) / cols, y: (Math.floor(i / cols) * 100) / rows, w: 100 / cols, h: 100 / rows };
+        })
+      };
+    }
+
+    function applyTemplateToSpread(sp, tplDef) {
+      const oldSlots = Array.isArray(sp.slots) ? sp.slots : [];
+      sp.template = tplDef.id;
+      sp.slots = tplDef.slots.map(function (_, idx) {
+        return oldSlots[idx]
+          ? Object.assign({}, oldSlots[idx])
+          : { photoId: null, fileName: "", url: "", posX: 50, posY: 50, scale: 1, rotation: 0 };
+      });
+      if (selectedSlotIdx >= sp.slots.length) selectedSlotIdx = 0;
+    }
+
+    function renderTemplatePicker() {
+      const sp = spreads[activeSpreadIdx];
+      if (!sp) return;
+      const currentCount = (sp.slots || []).length || 2;
+      if (activeTemplateCountFilter === null) activeTemplateCountFilter = currentCount;
+
+      const counts = Array.from(new Set(TEMPLATE_DEFS.map(function (t) { return t.count; }))).sort(function (a, b) { return a - b; });
+      const pillsEl = document.getElementById("tplCountPills");
+      pillsEl.innerHTML =
+        '<span style="font-size:11px; color:var(--muted); margin-right:4px;">Jumlah Foto / Spread:</span>' +
+        counts.map(function (cnt) {
+          const isAct = cnt === activeTemplateCountFilter;
+          return '<button type="button" class="tpl-count-btn ' + (isAct ? "active" : "") + '" onclick="selectTemplateCountGroup(' + cnt + ')">' + cnt + '</button>';
+        }).join("");
+
+      const matchingDefs = TEMPLATE_DEFS.filter(function (t) { return t.count === activeTemplateCountFilter; });
+      const stripEl = document.getElementById("tplThumbStrip");
+      stripEl.innerHTML = matchingDefs.map(function (def) {
+        const isCurrent = sp.template === def.id;
+        const cellsHtml = def.slots.map(function (s) {
+          return '<div class="tpl-thumb-cell" style="left:' + s.x + '%;top:' + s.y + '%;width:' + s.w + '%;height:' + s.h + '%;"></div>';
+        }).join("");
+        return (
+          '<div class="tpl-thumb-card ' + (isCurrent ? "active" : "") + '" onclick="chooseTemplateById(\'' + escapeAttr(def.id) + '\')" title="' + escapeAttr(def.name) + '">' +
+            '<div class="tpl-thumb-box">' + cellsHtml + '</div>' +
+            '<div class="tpl-thumb-label">' + escapeHtml(def.name) + '</div>' +
+          '</div>'
+        );
+      }).join("");
+    }
+
+    function selectTemplateCountGroup(cnt) {
+      activeTemplateCountFilter = cnt;
+      renderTemplatePicker();
+    }
+
+    function chooseTemplateById(tplId) {
+      const sp = spreads[activeSpreadIdx];
+      if (!sp) return;
+      const def = getTemplateDef(tplId);
+      applyTemplateToSpread(sp, def);
+      activeTemplateCountFilter = def.count;
+      scheduleAutoSave();
+      renderAll();
+    }
 
     const DEMO_PHOTOS = [
       { id: "d1", fileName: "WED-0102.jpg", subFolder: "Vito_Nike/01_Akad", url: "https://images.unsplash.com/photo-1519741497674-611481863552?w=1200&q=80" },
@@ -610,8 +798,14 @@
       if (!sp) return;
 
       document.getElementById("spreadHeading").innerText = "Spread " + (activeSpreadIdx + 1) + " (Hal " + (activeSpreadIdx * 2 + 1) + "–" + (activeSpreadIdx * 2 + 2) + ")";
+      renderTemplatePicker();
+      const tplDef = getTemplateDef(sp.template, (sp.slots || []).length);
+      if (!sp.slots || sp.slots.length !== tplDef.slots.length) {
+        applyTemplateToSpread(sp, tplDef);
+      }
+
       const canvas = document.getElementById("spreadCanvas");
-      canvas.className = "spread-canvas " + (sp.template || "tpl-2-even");
+      canvas.className = "spread-canvas freeform-mode";
       canvas.innerHTML = "";
 
       const activeSlot = (sp.slots || [])[selectedSlotIdx];
@@ -619,9 +813,21 @@
       document.getElementById("slotZoomSlider").value = zoomVal;
       document.getElementById("zoomPercentLabel").innerText = zoomVal + "%";
 
+      const pad = 1.5;
+      const gap = 0.8;
       (sp.slots || []).forEach(function (slot, sIdx) {
+        const box = tplDef.slots[sIdx] || { x: 0, y: 0, w: 50, h: 100 };
+        const leftPct = pad + (box.x / 100) * (100 - pad * 2) + (box.x > 0 ? gap / 2 : 0);
+        const topPct = pad + (box.y / 100) * (100 - pad * 2) + (box.y > 0 ? gap / 2 : 0);
+        const widthPct = Math.max(2, (box.w / 100) * (100 - pad * 2) - (box.x > 0 ? gap / 2 : 0) - (box.x + box.w < 99.9 ? gap / 2 : 0));
+        const heightPct = Math.max(2, (box.h / 100) * (100 - pad * 2) - (box.y > 0 ? gap / 2 : 0) - (box.y + box.h < 99.9 ? gap / 2 : 0));
+
         const slotEl = document.createElement("div");
         slotEl.className = "slot " + (slot.photoId ? "filled" : "") + " " + (sIdx === selectedSlotIdx ? "selected-slot" : "");
+        slotEl.style.left = leftPct + "%";
+        slotEl.style.top = topPct + "%";
+        slotEl.style.width = widthPct + "%";
+        slotEl.style.height = heightPct + "%";
         slotEl.onclick = function () { selectedSlotIdx = sIdx; renderCanvas(); };
 
         slotEl.ondragover = function (e) { e.preventDefault(); slotEl.classList.add("drag-target"); };
@@ -736,9 +942,12 @@
       if (emptyIdx !== -1) {
         sp.slots[emptyIdx] = { photoId: photo.id, fileName: photo.fileName, url: photo.url, posX: 50, posY: 50, scale: 1, rotation: 0 };
         selectedSlotIdx = emptyIdx;
-      } else if (sp.slots.length < 4) {
+      } else if (sp.slots.length < 20) {
+        const nextCount = sp.slots.length + 1;
+        const nextTpl = getTemplateDef(null, nextCount);
         sp.slots.push({ photoId: photo.id, fileName: photo.fileName, url: photo.url, posX: 50, posY: 50, scale: 1, rotation: 0 });
-        sp.template = TEMPLATES[sp.slots.length][0];
+        applyTemplateToSpread(sp, nextTpl);
+        activeTemplateCountFilter = nextTpl.count;
         selectedSlotIdx = sp.slots.length - 1;
       } else {
         sp.slots[selectedSlotIdx] = { photoId: photo.id, fileName: photo.fileName, url: photo.url, posX: 50, posY: 50, scale: 1, rotation: 0 };
@@ -783,9 +992,14 @@
 
     function cycleTemplate() {
       const sp = spreads[activeSpreadIdx];
-      const count = Math.min(4, Math.max(1, (sp.slots || []).length));
-      const list = TEMPLATES[count] || ["tpl-2-even"];
-      sp.template = list[(list.indexOf(sp.template) + 1) % list.length];
+      if (!sp) return;
+      const count = Math.min(20, Math.max(1, (sp.slots || []).length));
+      const group = TEMPLATE_DEFS.filter(function (t) { return t.count === count; });
+      const list = group.length > 0 ? group : [getTemplateDef(null, count)];
+      const curIdx = list.findIndex(function (t) { return t.id === sp.template; });
+      const nextDef = list[(curIdx + 1) % list.length];
+      applyTemplateToSpread(sp, nextDef);
+      activeTemplateCountFilter = nextDef.count;
       scheduleAutoSave();
       renderAll();
     }
