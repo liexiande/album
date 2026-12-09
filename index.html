@@ -633,6 +633,7 @@
       currentClient = client;
       document.getElementById("loginOverlay").classList.remove("active");
       document.getElementById("clientBadge").innerText = client.clientName + " • " + (client.albumSpec || "20x30 cm");
+      applySpreadAspectRatioFromSpec(client.albumSpec || "20x30 cm");
       setSaveState("saving", "Memuat data...");
 
       if (isDemo) {
@@ -779,6 +780,24 @@
       activeSpreadIdx = idx;
       selectedSlotIdx = 0;
       renderAll();
+    }
+
+    function parseSpreadAspectRatio(albumSpec) {
+      const match = String(albumSpec || "20x30 cm").match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
+      if (!match) return "2 / 1";
+      const singleW = parseFloat(match[1]);
+      const singleH = parseFloat(match[2]);
+      if (!singleW || !singleH) return "2 / 1";
+      const spreadW = singleW * 2;
+      const spreadH = singleH;
+      const ratio = spreadW / spreadH;
+      return Math.max(0.8, Math.min(3.5, ratio)).toFixed(4);
+    }
+
+    function applySpreadAspectRatioFromSpec(albumSpec) {
+      const canvas = document.getElementById("spreadCanvas");
+      if (!canvas) return;
+      canvas.style.aspectRatio = parseSpreadAspectRatio(albumSpec);
     }
 
     function computeEffectiveScale(slot, slotEl) {
@@ -1100,57 +1119,166 @@
       });
     }
 
-    function createClientLayoutPdfDoc() {
+    async function loadImageForCanvas(url) {
+      return new Promise(function (resolve) {
+        if (!url) return resolve(null);
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        const timer = setTimeout(function () { resolve(null); }, 4500);
+        img.onload = function () {
+          clearTimeout(timer);
+          resolve(img);
+        };
+        img.onerror = function () {
+          clearTimeout(timer);
+          resolve(null);
+        };
+        img.src = url;
+      });
+    }
+
+    function drawCroppedPhotoOnCtx(ctx, img, sl, dx, dy, dw, dh) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(dx, dy, dw, dh);
+      ctx.clip();
+
+      const iw = img.naturalWidth || img.width || 1;
+      const ih = img.naturalHeight || img.height || 1;
+      const rot = (((Number(sl.rotation || 0) % 360) + 360) % 360);
+      const swapped = (rot === 90 || rot === 270);
+      const effW = swapped ? ih : iw;
+      const effH = swapped ? iw : ih;
+
+      // object-fit: cover base scale
+      const coverScale = Math.max(dw / effW, dh / effH);
+      const userScale = Number(sl.scale || 1);
+      const rotBoost = swapped ? Math.max(dw / dh, dh / dw) : 1;
+      const totalScale = coverScale * userScale * rotBoost;
+
+      const drawW = effW * totalScale;
+      const drawH = effH * totalScale;
+
+      const posX = (typeof sl.posX === "number" ? sl.posX : 50) / 100;
+      const posY = (typeof sl.posY === "number" ? sl.posY : 50) / 100;
+
+      const overflowX = Math.max(0, drawW - dw);
+      const overflowY = Math.max(0, drawH - dh);
+
+      const cx = dx + dw / 2 - (posX - 0.5) * overflowX;
+      const cy = dy + dh / 2 - (posY - 0.5) * overflowY;
+
+      ctx.translate(cx, cy);
+      if (rot) ctx.rotate((rot * Math.PI) / 180);
+      ctx.drawImage(img, -(iw * totalScale) / 2, -(ih * totalScale) / 2, iw * totalScale, ih * totalScale);
+      ctx.restore();
+    }
+
+    async function createClientLayoutPdfDoc(onProgress) {
       if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("Library jsPDF belum termuat.");
       const jsPDF = window.jspdf.jsPDF;
-      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [297, 148.5] });
+      const pageWmm = 297;
+      const pageHmm = 148.5;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [pageWmm, pageHmm] });
+
       const clientName = currentClient && currentClient.clientName ? currentClient.clientName : "Klien";
       const albumSpec = currentClient && currentClient.albumSpec ? currentClient.albumSpec : "20x30 cm";
 
-      spreads.forEach(function (sp, sIdx) {
-        if (sIdx > 0) doc.addPage([297, 148.5], "landscape");
-        doc.setFontSize(10.5);
-        doc.setTextColor(30, 41, 59);
-        doc.text(clientName + " (" + albumSpec + ") — Spread " + (sp.id || (sIdx + 1)) + " [Hal " + (sIdx * 2 + 1) + "-" + (sIdx * 2 + 2) + "]", 10, 10);
+      // Preload unique photo URLs so rendering all spreads is fast and consistent
+      const uniqueUrls = Array.from(new Set(
+        spreads.flatMap(function (sp) {
+          return (sp.slots || []).map(function (sl) { return sl && sl.photoId ? sl.url : ""; }).filter(Boolean);
+        })
+      ));
+      const imgMap = {};
+      for (let i = 0; i < uniqueUrls.length; i++) {
+        const u = uniqueUrls[i];
+        imgMap[u] = await loadImageForCanvas(u);
+      }
 
-        const boxX = 10, boxY = 14, boxW = 277, boxH = 123.5;
-        doc.setDrawColor(148, 163, 184);
-        doc.rect(boxX, boxY, boxW, boxH);
-        doc.setLineDashPattern([2, 2], 0);
-        doc.line(boxX + boxW / 2, boxY, boxX + boxW / 2, boxY + boxH);
-        doc.setLineDashPattern([], 0);
+      const pxW = 1600;
+      const pxH = 800;
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = pxW;
+      offCanvas.height = pxH;
+      const ctx = offCanvas.getContext("2d");
 
-        const slots = Array.isArray(sp.slots) ? sp.slots : [];
-        const cols = Math.max(1, slots.length);
-        const gap = 4;
-        const slotW = (boxW - gap * (cols + 1)) / cols;
-        const slotH = boxH - gap * 2;
+      for (let sIdx = 0; sIdx < spreads.length; sIdx++) {
+        const sp = spreads[sIdx];
+        if (typeof onProgress === "function") {
+          onProgress("Merender Spread " + (sIdx + 1) + " dari " + spreads.length + "...");
+        }
+        if (sIdx > 0) doc.addPage([pageWmm, pageHmm], "landscape");
 
-        slots.forEach(function (sl, k) {
-          const sx = boxX + gap + k * (slotW + gap);
-          const sy = boxY + gap;
-          doc.setFillColor(241, 245, 249);
-          doc.rect(sx, sy, slotW, slotH, "FD");
-          const fname = (sl && sl.photoId) ? (sl.fileName || sl.photoId) : "(Kosong)";
-          doc.setFontSize(9);
-          doc.setTextColor(15, 23, 42);
-          doc.text("Slot " + (k + 1) + ": " + fname, sx + 3, sy + 9, { maxWidth: slotW - 6 });
+        // Header bar on PDF page
+        doc.setFontSize(9.5);
+        doc.setTextColor(51, 65, 85);
+        doc.text(clientName + " (" + albumSpec + ") — Spread " + (sIdx + 1) + " [Hal " + (sIdx * 2 + 1) + "-" + (sIdx * 2 + 2) + "]", 10, 8.5);
+
+        // Render high-res spread canvas matching editor geometry
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, pxW, pxH);
+
+        const tplDef = getTemplateDef(sp.template, (sp.slots || []).length);
+        const pad = 1.5;
+        const gap = 0.8;
+
+        (sp.slots || []).forEach(function (sl, k) {
+          const box = tplDef.slots[k] || { x: 0, y: 0, w: 50, h: 100 };
+          const leftPct = pad + (box.x / 100) * (100 - pad * 2) + (box.x > 0 ? gap / 2 : 0);
+          const topPct = pad + (box.y / 100) * (100 - pad * 2) + (box.y > 0 ? gap / 2 : 0);
+          const widthPct = Math.max(2, (box.w / 100) * (100 - pad * 2) - (box.x > 0 ? gap / 2 : 0) - (box.x + box.w < 99.9 ? gap / 2 : 0));
+          const heightPct = Math.max(2, (box.h / 100) * (100 - pad * 2) - (box.y > 0 ? gap / 2 : 0) - (box.y + box.h < 99.9 ? gap / 2 : 0));
+
+          const dx = (leftPct / 100) * pxW;
+          const dy = (topPct / 100) * pxH;
+          const dw = (widthPct / 100) * pxW;
+          const dh = (heightPct / 100) * pxH;
+
+          const loadedImg = (sl && sl.photoId && sl.url) ? imgMap[sl.url] : null;
+          if (loadedImg) {
+            drawCroppedPhotoOnCtx(ctx, loadedImg, sl, dx, dy, dw, dh);
+          } else {
+            ctx.fillStyle = "#f1f5f9";
+            ctx.fillRect(dx, dy, dw, dh);
+            ctx.strokeStyle = "#cbd5e1";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(dx + 1, dy + 1, Math.max(0, dw - 2), Math.max(0, dh - 2));
+            ctx.fillStyle = "#64748b";
+            ctx.font = "600 18px -apple-system, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const label = (sl && sl.photoId) ? (sl.fileName || sl.photoId) : ("Slot " + (k + 1));
+            ctx.fillText(label, dx + dw / 2, dy + dh / 2, Math.max(20, dw - 12));
+          }
         });
-      });
+
+        // Center crease line
+        ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
+        ctx.fillRect(pxW / 2 - 1, 0, 2, pxH);
+
+        const dataUrl = offCanvas.toDataURL("image/jpeg", 0.88);
+        doc.addImage(dataUrl, "JPEG", 10, 11.5, pageWmm - 20, pageHmm - 16);
+      }
 
       return doc;
     }
 
-    function openClientPdfPreview() {
+    async function openClientPdfPreview() {
       try {
-        const doc = createClientLayoutPdfDoc();
+        const clientLabel = currentClient && currentClient.clientName ? currentClient.clientName : "Klien";
+        document.getElementById("pdfModalTitle").innerText = "Menyiapkan Preview PDF — " + clientLabel + "...";
+        document.getElementById("pdfPreviewFrame").src = "";
+        document.getElementById("pdfPreviewModal").classList.add("open");
+
+        const doc = await createClientLayoutPdfDoc(function (statusMsg) {
+          document.getElementById("pdfModalTitle").innerText = statusMsg;
+        });
         const blob = doc.output("blob");
         if (pdfPreviewBlobUrl) URL.revokeObjectURL(pdfPreviewBlobUrl);
         pdfPreviewBlobUrl = URL.createObjectURL(blob);
-        const clientLabel = currentClient && currentClient.clientName ? currentClient.clientName : "Klien";
         document.getElementById("pdfModalTitle").innerText = "Preview PDF Layout — " + clientLabel + " (" + spreads.length + " Spread)";
         document.getElementById("pdfPreviewFrame").src = pdfPreviewBlobUrl;
-        document.getElementById("pdfPreviewModal").classList.add("open");
       } catch (err) {
         showToast(err.message || "Gagal membuat preview PDF.");
       }
@@ -1165,9 +1293,10 @@
       }
     }
 
-    function downloadClientPdfFromPreview() {
+    async function downloadClientPdfFromPreview() {
       try {
-        const doc = createClientLayoutPdfDoc();
+        showToast("Menyiapkan file PDF...");
+        const doc = await createClientLayoutPdfDoc();
         const safeName = (currentClient && currentClient.clientName ? currentClient.clientName : "Album_Layout").replace(/[^a-zA-Z0-9_-]+/g, "_");
         doc.save(safeName + "_Layout_Proof.pdf");
         showToast("File PDF layout berhasil diunduh.");
