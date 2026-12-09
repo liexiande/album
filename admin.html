@@ -93,6 +93,28 @@
       color: var(--text); padding: 10px 16px; border-radius: 8px; font-size: 12.5px;
       box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: none; z-index: 200;
     }
+  
+    .admin-login-overlay {
+      position: fixed; inset: 0; background: rgba(9, 11, 16, 0.96); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center; z-index: 400; padding: 20px;
+    }
+    .admin-login-overlay.active { display: flex; }
+    .admin-login-card {
+      width: 100%; max-width: 390px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .role-badge {
+      font-size: 10.5px; padding: 2px 8px; border-radius: 999px; font-weight: 600;
+      background: rgba(59,130,246,0.16); color: #93c5fd; border: 1px solid rgba(59,130,246,0.35);
+    }
+    .role-badge.super_admin { background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: rgba(16,185,129,0.4); }
+    .role-badge.editor { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
+    .role-badge.viewer { background: rgba(156,163,175,0.16); color: #d1d5db; border-color: rgba(156,163,175,0.35); }
+    .user-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+    }
+
   </style>
 </head>
 <body>
@@ -101,12 +123,49 @@
       <span>🛠️ LXD Album Admin</span>
       <span class="pill">Project History • File Tracker • High-Res Collector</span>
     </div>
-    <div style="display:flex; gap:10px; align-items:center;">
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="activeAdminBadge" class="role-badge">Belum Login</span>
       <span id="syncLabel" style="font-size:12px; color:var(--muted);">Siap</span>
-      <button onclick="window.open('collector.html', '_blank')">📦 Buka High-Res Collector</button>
-      <button onclick="loadDashboard()">🔄 Refresh Data</button>
+      <button onclick="openAccountModal('password')">🔑 Ganti Password</button>
+      <button id="btnManageUsers" onclick="openAccountModal('users')">👥 User &amp; Role</button>
+      <button onclick="window.open('collector.html', '_blank')">📦 Collector</button>
+      <button onclick="loadDashboard()">🔄 Refresh</button>
+      <button onclick="logoutAdmin()">Keluar</button>
     </div>
   </header>
+
+  <div class="admin-login-overlay active" id="adminLoginOverlay">
+    <form class="admin-login-card" onsubmit="handleAdminLogin(event)">
+      <h2 style="font-size:18px; margin-bottom:6px;">🔐 Login LXD Album Admin</h2>
+      <p style="font-size:12.5px; color:var(--muted); margin-bottom:16px; line-height:1.5;">
+        Masuk menggunakan akun staf/admin sesuai role Anda. Default awal: username <code>admin</code> &amp; password <code>admin123</code> (bisa diganti di menu Ganti Password).
+      </p>
+      <div class="form-group">
+        <label>Username Admin / Staf</label>
+        <input type="text" id="adminLoginUser" placeholder="admin" required />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="adminLoginPass" placeholder="••••••••" required />
+      </div>
+      <button type="submit" class="primary" style="width:100%; justify-content:center; padding:10px;">Masuk ke Dashboard Admin</button>
+    </form>
+  </div>
+
+  <div class="modal-backdrop" id="accountModal" onclick="if(event.target===this) closeAccountModal()">
+    <div class="modal-box" style="max-width:720px;">
+      <div class="modal-header">
+        <div>
+          <h3 id="accountModalTitle" style="font-size:15.5px;">Kelola User &amp; Password</h3>
+          <div id="accountModalSub" style="font-size:11.5px; color:var(--muted); margin-top:2px;"></div>
+        </div>
+        <button onclick="closeAccountModal()">✕ Tutup</button>
+      </div>
+      <div class="modal-tabs" id="accountModalTabs"></div>
+      <div class="modal-body" id="accountModalBody"></div>
+    </div>
+  </div>
+
 
   <div class="container">
     <section class="card">
@@ -231,6 +290,271 @@
 
     let activeModalClientId = null;
     let activeModalTab = "files";
+
+
+    const ADMIN_USERS_KEY = "lxd_admin_users_v1";
+    const ADMIN_SESSION_KEY = "lxd_admin_session_v1";
+    const ROLE_LABELS = {
+      super_admin: "Super Admin",
+      editor: "Editor / Produksi",
+      viewer: "Viewer"
+    };
+
+    const DEFAULT_ADMIN_USERS = [
+      { id: "U-1", name: "Studio Owner", username: "admin", password: "admin123", role: "super_admin" },
+      { id: "U-2", name: "Tim Editor", username: "editor", password: "editor123", role: "editor" },
+      { id: "U-3", name: "Tim Marketing / View", username: "viewer", password: "viewer123", role: "viewer" }
+    ];
+
+    let adminUsers = [];
+    let currentAdmin = null;
+    let activeAccountTab = "users";
+    let editingUserId = null;
+
+    function loadAdminUsers() {
+      try {
+        const raw = localStorage.getItem(ADMIN_USERS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            adminUsers = parsed;
+            return;
+          }
+        }
+      } catch (e) {}
+      adminUsers = DEFAULT_ADMIN_USERS.slice();
+      localStorage.setItem(ADMIN_USERS_KEY, JSON.stringify(adminUsers));
+    }
+
+    function saveAdminUsers() {
+      localStorage.setItem(ADMIN_USERS_KEY, JSON.stringify(adminUsers));
+    }
+
+    function canManageUsers() {
+      return currentAdmin && currentAdmin.role === "super_admin";
+    }
+
+    function canEditProjects() {
+      return currentAdmin && (currentAdmin.role === "super_admin" || currentAdmin.role === "editor");
+    }
+
+    function applyAdminRoleUI() {
+      const badge = document.getElementById("activeAdminBadge");
+      const usersBtn = document.getElementById("btnManageUsers");
+      const formCard = document.getElementById("addClientForm") ? document.getElementById("addClientForm").closest(".card") : null;
+
+      if (!currentAdmin) {
+        badge.className = "role-badge";
+        badge.innerText = "Belum Login";
+        document.getElementById("adminLoginOverlay").classList.add("active");
+        return;
+      }
+
+      document.getElementById("adminLoginOverlay").classList.remove("active");
+      badge.className = "role-badge " + (currentAdmin.role || "viewer");
+      badge.innerText = currentAdmin.name + " (" + (ROLE_LABELS[currentAdmin.role] || currentAdmin.role) + ")";
+
+      if (usersBtn) {
+        usersBtn.style.display = canManageUsers() ? "inline-flex" : "none";
+      }
+      if (formCard) {
+        formCard.style.opacity = canEditProjects() ? "1" : "0.65";
+      }
+      renderDashboard();
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      loadAdminUsers();
+      const uname = document.getElementById("adminLoginUser").value.trim().toLowerCase();
+      const pass = document.getElementById("adminLoginPass").value;
+      const found = adminUsers.find(function (u) {
+        return String(u.username || "").toLowerCase() === uname && String(u.password || "") === pass;
+      });
+      if (!found) {
+        return showToast("Username atau password admin salah.");
+      }
+      currentAdmin = { id: found.id, name: found.name, username: found.username, role: found.role };
+      localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(currentAdmin));
+      document.getElementById("adminLoginPass").value = "";
+      applyAdminRoleUI();
+      showToast("Selamat datang, " + found.name + ".");
+    }
+
+    function logoutAdmin() {
+      currentAdmin = null;
+      localStorage.removeItem(ADMIN_SESSION_KEY);
+      applyAdminRoleUI();
+    }
+
+    function openAccountModal(defaultTab) {
+      if (!currentAdmin) return;
+      if (defaultTab === "users" && !canManageUsers()) {
+        defaultTab = "password";
+        showToast("Hanya Super Admin yang dapat mengelola user & role.");
+      }
+      activeAccountTab = defaultTab || (canManageUsers() ? "users" : "password");
+      editingUserId = null;
+      document.getElementById("accountModal").classList.add("open");
+      renderAccountModal();
+    }
+
+    function closeAccountModal() {
+      document.getElementById("accountModal").classList.remove("open");
+      editingUserId = null;
+    }
+
+    function renderAccountModal() {
+      loadAdminUsers();
+      const tabsEl = document.getElementById("accountModalTabs");
+      const bodyEl = document.getElementById("accountModalBody");
+
+      const tabs = [];
+      if (canManageUsers()) {
+        tabs.push({ id: "users", label: "👥 User & Role (" + adminUsers.length + ")" });
+      }
+      tabs.push({ id: "password", label: "🔑 Ganti Password Saya" });
+
+      if (!tabs.some(function (t) { return t.id === activeAccountTab; })) {
+        activeAccountTab = tabs[0].id;
+      }
+
+      tabsEl.innerHTML = tabs.map(function (t) {
+        return '<button type="button" class="m-tab ' + (t.id === activeAccountTab ? "active" : "") + '" onclick="activeAccountTab='' + t.id + ''; renderAccountModal();">' + t.label + '</button>';
+      }).join("");
+
+      if (activeAccountTab === "users" && canManageUsers()) {
+        const targetEdit = editingUserId ? adminUsers.find(function (u) { return u.id === editingUserId; }) : null;
+        bodyEl.innerHTML =
+          '<form onsubmit="handleSaveAdminUser(event)" style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:14px;">' +
+            '<div style="font-size:12.5px; font-weight:600; margin-bottom:10px;">' + (targetEdit ? ("✏️ Edit User: " + escapeHtml(targetEdit.username)) : "➕ Tambah User Admin / Staf") + '</div>' +
+            '<div class="grid-2">' +
+              '<div class="form-group"><label>Nama Lengkap</label><input type="text" id="admUserName" value="' + escapeAttr(targetEdit ? targetEdit.name : "") + '" placeholder="Contoh: Rina Editor" required /></div>' +
+              '<div class="form-group"><label>Role Akses</label><select id="admUserRole">' +
+                '<option value="super_admin" ' + (targetEdit && targetEdit.role === "super_admin" ? "selected" : "") + '>Super Admin (Full + User Management)</option>' +
+                '<option value="editor" ' + (targetEdit && targetEdit.role === "editor" ? "selected" : "") + '>Editor / Produksi (Kelola Project &amp; Collector)</option>' +
+                '<option value="viewer" ' + (targetEdit && targetEdit.role === "viewer" ? "selected" : "") + '>Viewer (Lihat Data &amp; File saja)</option>' +
+              '</select></div>' +
+            '</div>' +
+            '<div class="grid-2">' +
+              '<div class="form-group"><label>Username</label><input type="text" id="admUserUsername" value="' + escapeAttr(targetEdit ? targetEdit.username : "") + '" placeholder="rina" required /></div>' +
+              '<div class="form-group"><label>Password ' + (targetEdit ? "(Kosongkan jika tidak diubah)" : "") + '</label><input type="password" id="admUserPassword" placeholder="' + (targetEdit ? "••••••••" : "Minimal 4 karakter") + '" ' + (targetEdit ? "" : "required") + ' /></div>' +
+            '</div>' +
+            '<div style="display:flex; gap:8px; justify-content:flex-end;">' +
+              (targetEdit ? '<button type="button" onclick="editingUserId=null; renderAccountModal();">Batal Edit</button>' : '') +
+              '<button type="submit" class="primary">' + (targetEdit ? "Simpan Perubahan User" : "+ Tambah User") + '</button>' +
+            '</div>' +
+          '</form>' +
+          '<div>' +
+            adminUsers.map(function (u) {
+              const isSelf = currentAdmin && currentAdmin.id === u.id;
+              return (
+                '<div class="user-row">' +
+                  '<div>' +
+                    '<div style="font-weight:600; font-size:13px;">' + escapeHtml(u.name) + ' <span class="role-badge ' + escapeAttr(u.role) + '">' + escapeHtml(ROLE_LABELS[u.role] || u.role) + '</span></div>' +
+                    '<div style="font-size:11.5px; color:var(--muted); margin-top:2px;">Username: <code>' + escapeHtml(u.username) + '</code>' + (isSelf ? ' • (Akun Aktif)' : '') + '</div>' +
+                  '</div>' +
+                  '<div style="display:flex; gap:6px;">' +
+                    '<button type="button" onclick="editingUserId='' + escapeAttr(u.id) + ''; renderAccountModal();">✏️ Edit</button>' +
+                    (!isSelf ? '<button type="button" onclick="deleteAdminUser('' + escapeAttr(u.id) + '')">Hapus</button>' : '') +
+                  '</div>' +
+                '</div>'
+              );
+            }).join("") +
+          '</div>';
+      } else {
+        bodyEl.innerHTML =
+          '<form onsubmit="handleChangeOwnPassword(event)">' +
+            '<div class="form-group"><label>Password Saat Ini</label><input type="password" id="curAdminPass" required /></div>' +
+            '<div class="grid-2">' +
+              '<div class="form-group"><label>Password Baru</label><input type="password" id="newAdminPass1" minlength="4" required /></div>' +
+              '<div class="form-group"><label>Konfirmasi Password Baru</label><input type="password" id="newAdminPass2" minlength="4" required /></div>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:flex-end; margin-top:8px;">' +
+              '<button type="submit" class="primary">🔑 Simpan Password Baru</button>' +
+            '</div>' +
+          '</form>';
+      }
+    }
+
+    function handleSaveAdminUser(e) {
+      e.preventDefault();
+      if (!canManageUsers()) return;
+      const name = document.getElementById("admUserName").value.trim();
+      const role = document.getElementById("admUserRole").value;
+      const username = document.getElementById("admUserUsername").value.trim().toLowerCase();
+      const passInput = document.getElementById("admUserPassword").value;
+
+      const duplicate = adminUsers.find(function (u) {
+        return String(u.username || "").toLowerCase() === username && u.id !== editingUserId;
+      });
+      if (duplicate) {
+        return showToast("Username '" + username + "' sudah digunakan.");
+      }
+
+      if (editingUserId) {
+        const idx = adminUsers.findIndex(function (u) { return u.id === editingUserId; });
+        if (idx !== -1) {
+          const nextPass = passInput ? passInput : adminUsers[idx].password;
+          adminUsers[idx] = Object.assign({}, adminUsers[idx], { name: name, role: role, username: username, password: nextPass });
+          if (currentAdmin && currentAdmin.id === adminUsers[idx].id) {
+            currentAdmin = { id: adminUsers[idx].id, name: name, username: username, role: role };
+            localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(currentAdmin));
+          }
+          editingUserId = null;
+          saveAdminUsers();
+          applyAdminRoleUI();
+          renderAccountModal();
+          showToast("Data user & role berhasil diperbarui.");
+        }
+      } else {
+        if (!passInput || passInput.length < 4) {
+          return showToast("Password minimal 4 karakter.");
+        }
+        adminUsers.push({
+          id: "U-" + Date.now(),
+          name: name,
+          username: username,
+          password: passInput,
+          role: role
+        });
+        saveAdminUsers();
+        renderAccountModal();
+        showToast("User baru '" + username + "' ditambahkan.");
+      }
+    }
+
+    function deleteAdminUser(userId) {
+      if (!canManageUsers()) return;
+      if (currentAdmin && currentAdmin.id === userId) {
+        return showToast("Akun yang sedang aktif tidak bisa dihapus.");
+      }
+      adminUsers = adminUsers.filter(function (u) { return u.id !== userId; });
+      saveAdminUsers();
+      renderAccountModal();
+      showToast("User dihapus.");
+    }
+
+    function handleChangeOwnPassword(e) {
+      e.preventDefault();
+      if (!currentAdmin) return;
+      const curPass = document.getElementById("curAdminPass").value;
+      const p1 = document.getElementById("newAdminPass1").value;
+      const p2 = document.getElementById("newAdminPass2").value;
+
+      const idx = adminUsers.findIndex(function (u) { return u.id === currentAdmin.id; });
+      if (idx === -1) return;
+      if (adminUsers[idx].password !== curPass) {
+        return showToast("Password saat ini tidak sesuai.");
+      }
+      if (p1 !== p2) {
+        return showToast("Konfirmasi password baru tidak cocok.");
+      }
+      adminUsers[idx].password = p1;
+      saveAdminUsers();
+      showToast("Password berhasil diganti.");
+      closeAccountModal();
+    }
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -665,6 +989,19 @@
     function escapeHtml(str) { return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
     function escapeAttr(str) { return String(str || "").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 
+    loadAdminUsers();
+    (function initAdminSession() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(ADMIN_SESSION_KEY) || "null");
+        if (saved && saved.id) {
+          const match = adminUsers.find(function (u) { return u.id === saved.id; });
+          if (match) {
+            currentAdmin = { id: match.id, name: match.name, username: match.username, role: match.role };
+          }
+        }
+      } catch (e) {}
+      applyAdminRoleUI();
+    })();
     loadDashboard();
   </script>
 </body>
