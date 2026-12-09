@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LXD Album Studio — Client Proofing &amp; Collage</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #0c0e12;
+      --bg-surface: #151820;
+      --bg-elevated: #1e222d;
+      --bg-hover: #282d3b;
+      --border: #2b3140;
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.28);
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
+    body { background: var(--bg-app); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    .topbar {
+      height: 56px; background: var(--bg-surface); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px; gap: 12px; flex-shrink: 0;
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-logo { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .client-pill {
+      background: var(--bg-elevated); border: 1px solid var(--border); padding: 4px 10px;
+      border-radius: 999px; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .save-status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+    .status-dot.saving { background: var(--warning); }
+    .status-dot.offline { background: #ef4444; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+
+    button {
+      background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+      cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover { background: var(--bg-hover); border-color: #3d4559; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.success { background: var(--success); border-color: var(--success); color: #fff; }
+    button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    button.ghost:hover { background: var(--bg-elevated); color: var(--text); }
+
+    .main-shell { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+    .spreads-sidebar {
+      width: 196px; background: var(--bg-surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; flex-shrink: 0;
+    }
+    .sidebar-header {
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .sidebar-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .spreads-scroll { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+    .spread-card {
+      background: var(--bg-app); border: 1.5px solid var(--border); border-radius: 8px;
+      padding: 8px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .spread-card:hover { border-color: #465068; transform: translateY(-1px); }
+    .spread-card.active { border-color: var(--accent); background: rgba(59, 130, 246, 0.08); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .spread-mini {
+      height: 52px; background: #ffffff; border-radius: 4px; padding: 3px;
+      display: grid; gap: 2px; position: relative; margin-bottom: 6px;
+    }
+    .spread-mini::after {
+      content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(0, 0, 0, 0.22);
+    }
+    .spread-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; }
+    .spread-name { font-weight: 600; color: var(--text); }
+    .spread-count { color: var(--muted); font-size: 11px; }
+
+    .stage-area {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 16px 24px; background: radial-gradient(circle at top, #171c28 0%, var(--bg-app) 65%);
+      position: relative; min-width: 0;
+    }
+    .floating-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+      background: rgba(21, 24, 32, 0.92); backdrop-filter: blur(8px); border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 12px; margin-bottom: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .toolbar-divider { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+    .zoom-control { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+    .zoom-control input[type="range"] { width: 76px; accent-color: var(--accent); cursor: pointer; }
+
+    .spread-canvas {
+      width: 100%; max-width: 780px; aspect-ratio: 2 / 1; background: #ffffff;
+      border-radius: 3px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      display: grid; padding: 14px; gap: 10px; position: relative;
+    }
+    .spread-canvas::after {
+      content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px;
+      background: linear-gradient(to right, rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.55), rgba(0, 0, 0, 0.2));
+      pointer-events: none; z-index: 15;
+    }
+
+    .tpl-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+    .tpl-2-even { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
+    .tpl-2-asym { grid-template-columns: 1.42fr 0.58fr; grid-template-rows: 1fr; }
+    .tpl-3-left-big { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .tpl-3-left-big .slot:nth-child(1) { grid-row: span 2; }
+    .tpl-3-right-big { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .tpl-3-right-big .slot:nth-child(2) { grid-row: span 2; }
+    .tpl-4-grid { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+
+    .slot {
+      background: #f3f5f8; border: 1.5px dashed #cbd5e1; border-radius: 2px;
+      position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+      color: #64748b; font-size: 12px; user-select: none;
+    }
+    .slot.filled { border: none; background: #e2e8f0; }
+    .slot.selected-slot { outline: 2.5px solid var(--accent); z-index: 8; }
+    .slot.drag-target { outline: 3px solid var(--accent); background: #dbeafe; }
+    .slot img { width: 100%; height: 100%; object-fit: cover; cursor: grab; transform-origin: center center; }
+    .slot img:active { cursor: grabbing; }
+    .slot-actions { position: absolute; top: 6px; right: 6px; display: none; gap: 4px; z-index: 12; }
+    .slot:hover .slot-actions, .slot.selected-slot .slot-actions { display: flex; }
+    .slot-btn {
+      background: rgba(15, 23, 42, 0.78); color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 5px; padding: 3px 7px; font-size: 11px; cursor: pointer;
+    }
+    .slot-filename {
+      position: absolute; bottom: 6px; left: 6px; background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc; font-size: 10px; padding: 2px 6px; border-radius: 4px; pointer-events: none; opacity: 0; transition: opacity 0.15s;
+    }
+    .slot:hover .slot-filename { opacity: 1; }
+    .helper-hint { margin-top: 10px; font-size: 11.5px; color: var(--muted); text-align: center; }
+
+    .filmstrip { height: 222px; background: var(--bg-surface); border-top: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+    .filmstrip-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 20px; border-bottom: 1px solid var(--border); gap: 12px; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 6px; }
+    .tab-pill { background: transparent; border: 1px solid transparent; color: var(--muted); padding: 5px 12px; border-radius: 7px; font-size: 12px; font-weight: 500; }
+    .tab-pill:hover { color: var(--text); background: var(--bg-elevated); }
+    .tab-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .tab-badge { background: rgba(255, 255, 255, 0.18); padding: 1px 6px; border-radius: 999px; font-size: 10.5px; margin-left: 4px; }
+
+    .gallery-controls { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+    .gallery-controls select { background: var(--bg-app); color: var(--text); border: 1px solid var(--border); padding: 5px 9px; border-radius: 7px; font-size: 12px; outline: none; }
+    .photo-strip { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 20px; overflow-x: auto; }
+
+    .photo-tile {
+      height: 140px; aspect-ratio: 3 / 2; border-radius: 8px; overflow: hidden; position: relative;
+      flex-shrink: 0; background: #000; border: 2px solid transparent; cursor: grab; transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .photo-tile:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .photo-tile.used { border-color: var(--success); }
+    .photo-tile img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .used-tag {
+      position: absolute; top: 6px; left: 6px; background: var(--success); color: #fff;
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .add-quick-btn {
+      position: absolute; top: 6px; right: 6px; background: rgba(15, 23, 42, 0.85); color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 5px; padding: 3px 7px; font-size: 11px; opacity: 0; transition: opacity 0.15s ease;
+    }
+    .photo-tile:hover .add-quick-btn { opacity: 1; }
+    .tile-footer {
+      position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(transparent, rgba(0, 0, 0, 0.88));
+      padding: 14px 7px 5px; font-size: 10px; color: #f9fafb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .folder-chip { color: #93c5fd; font-weight: 600; margin-right: 4px; }
+
+    .login-overlay {
+      position: fixed; inset: 0; background: rgba(9, 11, 15, 0.92); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center; z-index: 200; padding: 20px;
+    }
+    .login-overlay.active { display: flex; }
+    .login-card {
+      width: 100%; max-width: 380px; background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .login-card h2 { font-size: 18px; margin-bottom: 6px; }
+    .login-card p { font-size: 12.5px; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field input {
+      width: 100%; background: var(--bg-app); color: var(--text); border: 1px solid var(--border);
+      padding: 9px 11px; border-radius: 8px; font-size: 13.5px; outline: none;
+    }
+    .field input:focus { border-color: var(--accent); }
+
+    .pdf-modal-backdrop {
+      position: fixed; inset: 0; background: rgba(8, 10, 14, 0.85); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; z-index: 250; padding: 20px;
+    }
+    .pdf-modal-backdrop.open { display: flex; }
+    .pdf-modal-card {
+      width: 100%; max-width: 920px; height: 84vh; background: var(--bg-surface);
+      border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .pdf-modal-header {
+      padding: 14px 18px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .pdf-modal-title { font-size: 14px; font-weight: 600; }
+    .pdf-modal-actions { display: flex; align-items: center; gap: 8px; }
+    .pdf-modal-body { flex: 1; background: #0b0d11; padding: 12px; display: flex; }
+    .pdf-preview-frame { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 8px; background: #1e222d; }
+
+    .toast {
+      position: fixed; bottom: 236px; right: 20px; background: var(--bg-elevated); border: 1px solid var(--accent);
+      color: var(--text); padding: 10px 15px; border-radius: 9px; font-size: 12.5px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45); display: none; z-index: 300;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-logo">📖 LXD Album Studio</div>
+      <div class="client-pill" id="clientBadge">Belum Login</div>
+      <div class="save-status">
+        <span class="status-dot" id="saveDot"></span>
+        <span id="saveText">Siap</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button onclick="openClientPdfPreview()">👁️ Preview PDF</button>
+      <button onclick="shareLayoutToWhatsApp()">💬 Share WhatsApp</button>
+      <button onclick="manualSave()">💾 Simpan</button>
+      <button class="success" onclick="submitFinalAlbum()">✅ Kirim Final</button>
+      <button class="ghost" onclick="logoutClient()">Keluar</button>
+    </div>
+  </header>
+
+  <div class="main-shell">
+    <aside class="spreads-sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Halaman Spread</span>
+        <button style="padding: 4px 8px; font-size: 11px;" onclick="addSpread()">+ Spread</button>
+      </div>
+      <div class="spreads-scroll" id="spreadsSidebar"></div>
+    </aside>
+
+    <main class="stage-area">
+      <div class="floating-toolbar">
+        <strong id="spreadHeading" style="font-size: 13px; padding: 0 4px;">Spread 1</strong>
+        <div class="toolbar-divider"></div>
+        <button onclick="cycleTemplate()">🔀 Ganti Layout</button>
+        <button onclick="clearSpread()">🗑️ Kosongkan</button>
+        <button onclick="deleteCurrentSpread()">✖ Hapus Spread</button>
+        <div class="toolbar-divider"></div>
+        <button onclick="rotateSelectedSlot(-90)" title="Putar 90° kiri">↺ -90°</button>
+        <button onclick="rotateSelectedSlot(90)" title="Putar 90° kanan">↻ +90°</button>
+        <div class="toolbar-divider"></div>
+        <div class="zoom-control">
+          <span>Zoom:</span>
+          <input type="range" id="slotZoomSlider" min="100" max="180" value="100" oninput="updateSelectedSlotZoom(this.value)" />
+          <span id="zoomPercentLabel">100%</span>
+        </div>
+      </div>
+
+      <div class="spread-canvas tpl-2-even" id="spreadCanvas"></div>
+
+      <div class="helper-hint">
+        Drag foto ke kotak • Geser foto di kotak untuk atur crop • Tahan Shift + drag untuk tukar posisi • Scroll di kotak untuk zoom
+      </div>
+    </main>
+  </div>
+
+  <section class="filmstrip">
+    <div class="filmstrip-bar">
+      <div class="tabs">
+        <button class="tab-pill active" data-tab="all" onclick="switchTab('all')">
+          Semua Foto <span class="tab-badge" id="badgeAll">0</span>
+        </button>
+        <button class="tab-pill" data-tab="selected" onclick="switchTab('selected')">
+          ⭐ Pilihan Saya <span class="tab-badge" id="badgeSelected">0</span>
+        </button>
+        <button class="tab-pill" data-tab="unused" onclick="switchTab('unused')">
+          Belum Dipakai <span class="tab-badge" id="badgeUnused">0</span>
+        </button>
+      </div>
+
+      <div class="gallery-controls">
+        <select id="subfolderSelect" onchange="renderGallery()">
+          <option value="__ALL__">Semua Subfolder (Rekursif)</option>
+        </select>
+        <span id="photoSourceInfo">Folder GDrive</span>
+      </div>
+    </div>
+
+    <div class="photo-strip" id="photoStrip"></div>
+  </section>
+
+  <div class="login-overlay active" id="loginOverlay">
+    <form class="login-card" onsubmit="handleLoginSubmit(event)">
+      <h2>Masuk ke Album Proofing</h2>
+      <p>Gunakan <strong>Username</strong> dan <strong>PIN</strong> yang diberikan studio. Progres kolase tersimpan otomatis meskipun browser ditutup.</p>
+      <div class="field">
+        <label>Username Klien</label>
+        <input type="text" id="loginUsername" placeholder="contoh: vitonike" required />
+      </div>
+      <div class="field">
+        <label>PIN Akses</label>
+        <input type="password" id="loginPin" placeholder="••••" required />
+      </div>
+      <button type="submit" class="primary" style="width: 100%; justify-content: center; padding: 10px;" id="btnLoginSubmit">
+        Masuk &amp; Muat Album
+      </button>
+      <div style="margin-top: 12px; font-size: 11.5px; color: var(--muted); text-align: center;">
+        Belum isi URL Apps Script? Ketik user <code>demo</code> &amp; PIN <code>1234</code> untuk mode demo.
+      </div>
+    </form>
+  </div>
+
+  <div class="pdf-modal-backdrop" id="pdfPreviewModal" onclick="if(event.target===this) closeClientPdfPreview()">
+    <div class="pdf-modal-card">
+      <div class="pdf-modal-header">
+        <div class="pdf-modal-title" id="pdfModalTitle">Preview PDF Layout Album</div>
+        <div class="pdf-modal-actions">
+          <button class="primary" onclick="downloadClientPdfFromPreview()">⬇️ Download PDF</button>
+          <button onclick="shareLayoutToWhatsApp()">💬 Share WhatsApp</button>
+          <button onclick="closeClientPdfPreview()">✕ Tutup</button>
+        </div>
+      </div>
+      <div class="pdf-modal-body">
+        <iframe id="pdfPreviewFrame" class="pdf-preview-frame" title="Preview PDF Layout"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toastBox"></div>
+
+  <script>
+    // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
+    const APPS_SCRIPT_URL = "";
+
+    const TEMPLATES = {
+      1: ["tpl-1"],
+      2: ["tpl-2-even", "tpl-2-asym"],
+      3: ["tpl-3-left-big", "tpl-3-right-big"],
+      4: ["tpl-4-grid"]
+    };
+
+    const DEMO_PHOTOS = [
+      { id: "d1", fileName: "WED-0102.jpg", subFolder: "Vito_Nike/01_Akad", url: "https://images.unsplash.com/photo-1519741497674-611481863552?w=1200&q=80" },
+      { id: "d2", fileName: "WED-0115.jpg", subFolder: "Vito_Nike/01_Akad", url: "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?w=1200&q=80" },
+      { id: "d3", fileName: "WED-0128.jpg", subFolder: "Vito_Nike/02_Resepsi", url: "https://images.unsplash.com/photo-1520854221256-17451cc331bf?w=1200&q=80" },
+      { id: "d4", fileName: "WED-0144.jpg", subFolder: "Vito_Nike/02_Resepsi/Detail", url: "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?w=1200&q=80" },
+      { id: "d5", fileName: "WED-0159.jpg", subFolder: "Vito_Nike/03_Outdoor", url: "https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?w=1200&q=80" },
+      { id: "d6", fileName: "WED-0173.jpg", subFolder: "Vito_Nike/03_Outdoor", url: "https://images.unsplash.com/photo-1519225421980-715cb0215aed?w=1200&q=80" }
+    ];
+
+    let currentClient = null;
+    let photos = [];
+    let spreads = [];
+    let activeSpreadIdx = 0;
+    let selectedSlotIdx = 0;
+    let activeTab = "all";
+    let dragPayload = null;
+    let saveTimer = null;
+    let pdfPreviewBlobUrl = null;
+
+    function showToast(msg) {
+      const box = document.getElementById("toastBox");
+      box.innerText = msg;
+      box.style.display = "block";
+      clearTimeout(window._toastT);
+      window._toastT = setTimeout(function () { box.style.display = "none"; }, 3000);
+    }
+
+    function setSaveState(state, label) {
+      const dot = document.getElementById("saveDot");
+      const txt = document.getElementById("saveText");
+      dot.className = "status-dot" + (state === "saving" ? " saving" : state === "offline" ? " offline" : "");
+      txt.innerText = label;
+    }
+
+    function createDefaultSpreads(count) {
+      const total = count || 10;
+      return Array.from({ length: total }, function (_, idx) {
+        return {
+          id: idx + 1,
+          template: "tpl-2-even",
+          slots: [
+            { photoId: null, fileName: "", url: "", posX: 50, posY: 50, scale: 1, rotation: 0 },
+            { photoId: null, fileName: "", url: "", posX: 50, posY: 50, scale: 1, rotation: 0 }
+          ]
+        };
+      });
+    }
+
+    function getLocalLayoutKey(clientId) {
+      return "lxd_album_layout_" + clientId;
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const username = document.getElementById("loginUsername").value.trim().toLowerCase();
+      const pin = document.getElementById("loginPin").value.trim();
+      const btn = document.getElementById("btnLoginSubmit");
+
+      if (!APPS_SCRIPT_URL && username === "demo" && pin === "1234") {
+        const demoClient = {
+          clientId: "CL-DEMO",
+          username: "demo",
+          clientName: "Demo Pasangan (20x30 cm)",
+          albumSpec: "20x30 cm",
+          driveFolderId: "DEMO_FOLDER"
+        };
+        localStorage.setItem("lxd_client_session", JSON.stringify(demoClient));
+        await initSession(demoClient, true);
+        return;
+      }
+
+      if (!APPS_SCRIPT_URL) {
+        return showToast("Isi APPS_SCRIPT_URL terlebih dahulu atau pakai user 'demo' / PIN '1234'.");
+      }
+
+      btn.disabled = true;
+      btn.innerText = "Memverifikasi...";
+      try {
+        const res = await fetch(APPS_SCRIPT_URL + "?action=login&username=" + encodeURIComponent(username) + "&pin=" + encodeURIComponent(pin));
+        const data = await res.json();
+        if (data.ok && data.client) {
+          localStorage.setItem("lxd_client_session", JSON.stringify(data.client));
+          await initSession(data.client, false);
+        } else {
+          showToast(data.message || "Username atau PIN tidak valid.");
+        }
+      } catch (err) {
+        showToast("Gagal terhubung ke server.");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Masuk & Muat Album";
+      }
+    }
+
+    async function initSession(client, isDemo) {
+      currentClient = client;
+      document.getElementById("loginOverlay").classList.remove("active");
+      document.getElementById("clientBadge").innerText = client.clientName + " • " + (client.albumSpec || "20x30 cm");
+      setSaveState("saving", "Memuat data...");
+
+      if (isDemo) {
+        photos = DEMO_PHOTOS;
+        document.getElementById("photoSourceInfo").innerText = "Demo Folder (Rekursif)";
+      } else {
+        document.getElementById("photoSourceInfo").innerText = "Folder ID: " + client.driveFolderId;
+        try {
+          const pRes = await fetch(APPS_SCRIPT_URL + "?action=photos&folderId=" + encodeURIComponent(client.driveFolderId));
+          const pData = await pRes.json();
+          photos = (pData.ok && Array.isArray(pData.photos)) ? pData.photos.map(function (p) {
+            return { id: p.id, fileName: p.name, subFolder: p.subFolder || "", url: p.url };
+          }) : [];
+        } catch (err) {
+          photos = [];
+          setSaveState("offline", "Gagal muat foto GDrive");
+        }
+      }
+
+      let loadedSpreads = null;
+      const localRaw = localStorage.getItem(getLocalLayoutKey(client.clientId));
+      if (localRaw) {
+        try { loadedSpreads = JSON.parse(localRaw); } catch (e) {}
+      }
+
+      if (!isDemo && APPS_SCRIPT_URL) {
+        try {
+          const lRes = await fetch(APPS_SCRIPT_URL + "?action=loadLayout&clientId=" + encodeURIComponent(client.clientId));
+          const lData = await lRes.json();
+          if (lData.ok && lData.spreadsJson) {
+            const serverSpreads = JSON.parse(lData.spreadsJson);
+            if (Array.isArray(serverSpreads) && serverSpreads.length > 0) {
+              loadedSpreads = serverSpreads;
+            }
+          }
+        } catch (e) {}
+      }
+
+      spreads = (Array.isArray(loadedSpreads) && loadedSpreads.length > 0) ? loadedSpreads : createDefaultSpreads(10);
+      activeSpreadIdx = 0;
+      selectedSlotIdx = 0;
+      setSaveState("saved", "Tersimpan");
+      renderAll();
+    }
+
+    function logoutClient() {
+      localStorage.removeItem("lxd_client_session");
+      currentClient = null;
+      document.getElementById("loginOverlay").classList.add("active");
+    }
+
+    function scheduleAutoSave() {
+      if (!currentClient) return;
+      localStorage.setItem(getLocalLayoutKey(currentClient.clientId), JSON.stringify(spreads));
+      setSaveState("saving", "Menyimpan...");
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () {
+        syncLayoutToSheets("In Progress", false);
+      }, 1200);
+    }
+
+    async function manualSave() {
+      if (!currentClient) return;
+      localStorage.setItem(getLocalLayoutKey(currentClient.clientId), JSON.stringify(spreads));
+      await syncLayoutToSheets("In Progress", true);
+    }
+
+    async function submitFinalAlbum() {
+      if (!currentClient) return;
+      localStorage.setItem(getLocalLayoutKey(currentClient.clientId), JSON.stringify(spreads));
+      await syncLayoutToSheets("Submitted", true);
+      showToast("Layout album telah dikirim sebagai FINAL ke studio.");
+    }
+
+    async function syncLayoutToSheets(status, notify) {
+      if (!currentClient) return;
+      const usage = computeUsageMap();
+      const selectedCount = Object.keys(usage).length;
+
+      if (!APPS_SCRIPT_URL || currentClient.clientId === "CL-DEMO") {
+        setSaveState("saved", "Tersimpan lokal • " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
+        if (notify) showToast("Layout tersimpan di browser.");
+        return;
+      }
+
+      try {
+        const res = await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "saveLayout",
+            clientId: currentClient.clientId,
+            spreadsJson: JSON.stringify(spreads),
+            selectedCount: selectedCount,
+            totalSpreads: spreads.length,
+            status: status
+          })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          setSaveState("saved", "Tersimpan • " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
+          if (notify) showToast("Perubahan tersimpan ke Google Sheets.");
+        } else {
+          setSaveState("offline", "Gagal simpan");
+        }
+      } catch (e) {
+        setSaveState("offline", "Offline (tersimpan di browser)");
+      }
+    }
+
+    function computeUsageMap() {
+      const map = {};
+      spreads.forEach(function (sp, sIdx) {
+        const num = sp.id || (sIdx + 1);
+        (sp.slots || []).forEach(function (sl) {
+          if (sl && sl.photoId) {
+            if (!map[sl.photoId]) map[sl.photoId] = [];
+            if (map[sl.photoId].indexOf(num) === -1) map[sl.photoId].push(num);
+          }
+        });
+      });
+      return map;
+    }
+
+    function renderSpreadsSidebar() {
+      const container = document.getElementById("spreadsSidebar");
+      container.innerHTML = spreads.map(function (sp, idx) {
+        const filled = (sp.slots || []).filter(function (s) { return s && s.photoId; }).length;
+        const total = (sp.slots || []).length;
+        const cols = Math.min(2, Math.max(1, total));
+        return (
+          '<div class="spread-card ' + (idx === activeSpreadIdx ? "active" : "") + '" onclick="selectSpread(' + idx + ')">' +
+            '<div class="spread-mini" style="grid-template-columns: repeat(' + cols + ', 1fr);">' +
+              (sp.slots || []).map(function (s) {
+                return '<div style="background:' + (s && s.photoId ? "#3b82f6" : "#e2e8f0") + '; border-radius:2px;"></div>';
+              }).join("") +
+            '</div>' +
+            '<div class="spread-meta"><span class="spread-name">Spread ' + (idx + 1) + '</span><span class="spread-count">' + filled + '/' + total + '</span></div>' +
+          '</div>'
+        );
+      }).join("");
+    }
+
+    function selectSpread(idx) {
+      activeSpreadIdx = idx;
+      selectedSlotIdx = 0;
+      renderAll();
+    }
+
+    function computeEffectiveScale(slot, slotEl) {
+      const userScale = Number(slot.scale || 1);
+      const rot = ((Number(slot.rotation || 0) % 360) + 360) % 360;
+      if (rot === 90 || rot === 270) {
+        const rect = slotEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          return userScale * Math.max(rect.width / rect.height, rect.height / rect.width);
+        }
+      }
+      return userScale;
+    }
+
+    function renderCanvas() {
+      const sp = spreads[activeSpreadIdx];
+      if (!sp) return;
+
+      document.getElementById("spreadHeading").innerText = "Spread " + (activeSpreadIdx + 1) + " (Hal " + (activeSpreadIdx * 2 + 1) + "–" + (activeSpreadIdx * 2 + 2) + ")";
+      const canvas = document.getElementById("spreadCanvas");
+      canvas.className = "spread-canvas " + (sp.template || "tpl-2-even");
+      canvas.innerHTML = "";
+
+      const activeSlot = (sp.slots || [])[selectedSlotIdx];
+      const zoomVal = Math.round(((activeSlot && activeSlot.scale) || 1) * 100);
+      document.getElementById("slotZoomSlider").value = zoomVal;
+      document.getElementById("zoomPercentLabel").innerText = zoomVal + "%";
+
+      (sp.slots || []).forEach(function (slot, sIdx) {
+        const slotEl = document.createElement("div");
+        slotEl.className = "slot " + (slot.photoId ? "filled" : "") + " " + (sIdx === selectedSlotIdx ? "selected-slot" : "");
+        slotEl.onclick = function () { selectedSlotIdx = sIdx; renderCanvas(); };
+
+        slotEl.ondragover = function (e) { e.preventDefault(); slotEl.classList.add("drag-target"); };
+        slotEl.ondragleave = function () { slotEl.classList.remove("drag-target"); };
+        slotEl.ondrop = function (e) {
+          e.preventDefault();
+          slotEl.classList.remove("drag-target");
+          handleDropOnSlot(activeSpreadIdx, sIdx);
+        };
+
+        if (slot.photoId && slot.url) {
+          const posX = typeof slot.posX === "number" ? slot.posX : 50;
+          const posY = typeof slot.posY === "number" ? slot.posY : 50;
+          const rotation = Number(slot.rotation || 0);
+
+          slotEl.innerHTML =
+            '<img src="' + escapeAttr(slot.url) + '" alt="' + escapeAttr(slot.fileName || "") + '" draggable="true" style="object-position:' + posX + '% ' + posY + '%;" />' +
+            '<div class="slot-actions">' +
+              '<button class="slot-btn" title="Putar 90°" onclick="event.stopPropagation(); selectedSlotIdx=' + sIdx + '; rotateSelectedSlot(90)">↻</button>' +
+              '<button class="slot-btn" title="Reset posisi & rotasi" onclick="event.stopPropagation(); resetSlotCrop(' + sIdx + ')">↺</button>' +
+              '<button class="slot-btn" title="Keluarkan foto" onclick="event.stopPropagation(); clearSlot(' + sIdx + ')">✕</button>' +
+            '</div>' +
+            '<div class="slot-filename">' + escapeHtml(slot.fileName || "") + '</div>';
+
+          const imgEl = slotEl.querySelector("img");
+          requestAnimationFrame(function () {
+            const effScale = computeEffectiveScale(slot, slotEl);
+            imgEl.style.transform = "scale(" + effScale + ") rotate(" + rotation + "deg)";
+          });
+
+          slotEl.onwheel = function (e) {
+            e.preventDefault();
+            selectedSlotIdx = sIdx;
+            const current = Number(slot.scale || 1);
+            const next = clamp(Number((current + (e.deltaY < 0 ? 0.06 : -0.06)).toFixed(2)), 1, 2.2);
+            slot.scale = next;
+            document.getElementById("slotZoomSlider").value = Math.round(next * 100);
+            document.getElementById("zoomPercentLabel").innerText = Math.round(next * 100) + "%";
+            imgEl.style.transform = "scale(" + computeEffectiveScale(slot, slotEl) + ") rotate(" + rotation + "deg)";
+            scheduleAutoSave();
+          };
+
+          imgEl.ondragstart = function (e) {
+            if (!e.shiftKey) { e.preventDefault(); return; }
+            e.stopPropagation();
+            dragPayload = { type: "slot", spreadIdx: activeSpreadIdx, slotIdx: sIdx };
+          };
+
+          let panning = false, lastX = 0, lastY = 0;
+          imgEl.onmousedown = function (e) {
+            if (e.button !== 0 || e.shiftKey) return;
+            selectedSlotIdx = sIdx;
+            panning = true;
+            lastX = e.clientX;
+            lastY = e.clientY;
+          };
+          window.addEventListener("mousemove", function (e) {
+            if (!panning) return;
+            const dx = (e.clientX - lastX) * 0.25;
+            const dy = (e.clientY - lastY) * 0.25;
+            slot.posX = clamp((typeof slot.posX === "number" ? slot.posX : 50) - dx, 0, 100);
+            slot.posY = clamp((typeof slot.posY === "number" ? slot.posY : 50) - dy, 0, 100);
+            imgEl.style.objectPosition = slot.posX + "% " + slot.posY + "%";
+            lastX = e.clientX;
+            lastY = e.clientY;
+          });
+          window.addEventListener("mouseup", function () {
+            if (panning) { panning = false; scheduleAutoSave(); }
+          });
+        } else {
+          slotEl.innerHTML = "<span>Drop foto ke Slot " + (sIdx + 1) + "</span>";
+        }
+
+        canvas.appendChild(slotEl);
+      });
+    }
+
+    function handleDropOnSlot(targetSpreadIdx, targetSlotIdx) {
+      if (!dragPayload) return;
+      const targetSlot = spreads[targetSpreadIdx].slots[targetSlotIdx];
+
+      if (dragPayload.type === "gallery") {
+        const p = dragPayload.photo;
+        spreads[targetSpreadIdx].slots[targetSlotIdx] = {
+          photoId: p.id, fileName: p.fileName, url: p.url, posX: 50, posY: 50, scale: 1, rotation: 0
+        };
+        selectedSlotIdx = targetSlotIdx;
+        scheduleAutoSave();
+      } else if (dragPayload.type === "slot") {
+        const srcSlot = spreads[dragPayload.spreadIdx].slots[dragPayload.slotIdx];
+        if (dragPayload.spreadIdx === targetSpreadIdx && dragPayload.slotIdx === targetSlotIdx) {
+          dragPayload = null;
+          return;
+        }
+        const temp = Object.assign({}, targetSlot);
+        spreads[targetSpreadIdx].slots[targetSlotIdx] = Object.assign({}, srcSlot);
+        spreads[dragPayload.spreadIdx].slots[dragPayload.slotIdx] = temp;
+        selectedSlotIdx = targetSlotIdx;
+        scheduleAutoSave();
+      }
+
+      dragPayload = null;
+      renderAll();
+    }
+
+    function addPhotoToCurrentSpread(photoId) {
+      const photo = photos.find(function (p) { return p.id === photoId; });
+      if (!photo) return;
+      const sp = spreads[activeSpreadIdx];
+      const emptyIdx = (sp.slots || []).findIndex(function (s) { return !s.photoId; });
+
+      if (emptyIdx !== -1) {
+        sp.slots[emptyIdx] = { photoId: photo.id, fileName: photo.fileName, url: photo.url, posX: 50, posY: 50, scale: 1, rotation: 0 };
+        selectedSlotIdx = emptyIdx;
+      } else if (sp.slots.length < 4) {
+        sp.slots.push({ photoId: photo.id, fileName: photo.fileName, url: photo.url, posX: 50, posY: 50, scale: 1, rotation: 0 });
+        sp.template = TEMPLATES[sp.slots.length][0];
+        selectedSlotIdx = sp.slots.length - 1;
+      } else {
+        sp.slots[selectedSlotIdx] = { photoId: photo.id, fileName: photo.fileName, url: photo.url, posX: 50, posY: 50, scale: 1, rotation: 0 };
+      }
+
+      scheduleAutoSave();
+      renderAll();
+    }
+
+    function clearSlot(sIdx) {
+      spreads[activeSpreadIdx].slots[sIdx] = { photoId: null, fileName: "", url: "", posX: 50, posY: 50, scale: 1, rotation: 0 };
+      scheduleAutoSave();
+      renderAll();
+    }
+
+    function resetSlotCrop(sIdx) {
+      const sl = spreads[activeSpreadIdx].slots[sIdx];
+      if (!sl) return;
+      sl.posX = 50; sl.posY = 50; sl.scale = 1; sl.rotation = 0;
+      scheduleAutoSave();
+      renderCanvas();
+    }
+
+    function rotateSelectedSlot(deg) {
+      const sp = spreads[activeSpreadIdx];
+      const sl = sp && sp.slots && sp.slots[selectedSlotIdx];
+      if (!sl || !sl.photoId) return showToast("Pilih foto di dalam kotak terlebih dahulu.");
+      sl.rotation = (((Number(sl.rotation || 0) + (deg || 90)) % 360) + 360) % 360;
+      scheduleAutoSave();
+      renderCanvas();
+    }
+
+    function updateSelectedSlotZoom(val) {
+      const sp = spreads[activeSpreadIdx];
+      const sl = sp && sp.slots && sp.slots[selectedSlotIdx];
+      if (!sl || !sl.photoId) return;
+      sl.scale = Number(val) / 100;
+      document.getElementById("zoomPercentLabel").innerText = val + "%";
+      scheduleAutoSave();
+      renderCanvas();
+    }
+
+    function cycleTemplate() {
+      const sp = spreads[activeSpreadIdx];
+      const count = Math.min(4, Math.max(1, (sp.slots || []).length));
+      const list = TEMPLATES[count] || ["tpl-2-even"];
+      sp.template = list[(list.indexOf(sp.template) + 1) % list.length];
+      scheduleAutoSave();
+      renderAll();
+    }
+
+    function clearSpread() {
+      const sp = spreads[activeSpreadIdx];
+      sp.slots = sp.slots.map(function () { return { photoId: null, fileName: "", url: "", posX: 50, posY: 50, scale: 1, rotation: 0 }; });
+      scheduleAutoSave();
+      renderAll();
+    }
+
+    function addSpread() {
+      spreads.push({
+        id: spreads.length + 1,
+        template: "tpl-2-even",
+        slots: [
+          { photoId: null, fileName: "", url: "", posX: 50, posY: 50, scale: 1, rotation: 0 },
+          { photoId: null, fileName: "", url: "", posX: 50, posY: 50, scale: 1, rotation: 0 }
+        ]
+      });
+      activeSpreadIdx = spreads.length - 1;
+      selectedSlotIdx = 0;
+      scheduleAutoSave();
+      renderAll();
+    }
+
+    function deleteCurrentSpread() {
+      if (spreads.length <= 1) return showToast("Minimal harus ada 1 spread.");
+      spreads.splice(activeSpreadIdx, 1);
+      spreads.forEach(function (s, i) { s.id = i + 1; });
+      activeSpreadIdx = Math.max(0, activeSpreadIdx - 1);
+      selectedSlotIdx = 0;
+      scheduleAutoSave();
+      renderAll();
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-pill").forEach(function (btn) {
+        btn.classList.toggle("active", btn.dataset.tab === tab);
+      });
+      renderGallery();
+    }
+
+    function populateSubfolders() {
+      const select = document.getElementById("subfolderSelect");
+      const prev = select.value;
+      const uniqueFolders = Array.from(new Set(photos.map(function (p) { return p.subFolder; }).filter(Boolean))).sort();
+      select.innerHTML = '<option value="__ALL__">Semua Subfolder (' + uniqueFolders.length + ')</option>' +
+        uniqueFolders.map(function (f) { return '<option value="' + escapeAttr(f) + '">' + escapeHtml(f) + '</option>'; }).join("");
+      if (Array.from(select.options).some(function (o) { return o.value === prev; })) select.value = prev;
+    }
+
+    function renderGallery() {
+      populateSubfolders();
+      const usage = computeUsageMap();
+      const strip = document.getElementById("photoStrip");
+      const folderFilter = document.getElementById("subfolderSelect").value;
+
+      const selectedList = photos.filter(function (p) { return usage[p.id] && usage[p.id].length > 0; });
+      const unusedList = photos.filter(function (p) { return !usage[p.id] || usage[p.id].length === 0; });
+
+      document.getElementById("badgeAll").innerText = photos.length;
+      document.getElementById("badgeSelected").innerText = selectedList.length;
+      document.getElementById("badgeUnused").innerText = unusedList.length;
+
+      let items = photos;
+      if (activeTab === "all" && folderFilter !== "__ALL__") {
+        items = photos.filter(function (p) { return p.subFolder === folderFilter; });
+      } else if (activeTab === "selected") {
+        items = selectedList;
+      } else if (activeTab === "unused") {
+        items = unusedList;
+      }
+
+      if (items.length === 0) {
+        strip.innerHTML = '<div style="color:var(--muted); font-size:12.5px; margin:auto;">Tidak ada foto pada filter ini.</div>';
+        return;
+      }
+
+      strip.innerHTML = "";
+      items.forEach(function (p) {
+        const usedSpreads = usage[p.id] || [];
+        const shortSub = p.subFolder ? p.subFolder.split("/").pop() : "";
+        const tile = document.createElement("div");
+        tile.className = "photo-tile " + (usedSpreads.length > 0 ? "used" : "");
+        tile.draggable = true;
+        tile.ondragstart = function () { dragPayload = { type: "gallery", photo: p }; };
+
+        tile.innerHTML =
+          '<img src="' + escapeAttr(p.url) + '" alt="' + escapeAttr(p.fileName) + '" loading="lazy" />' +
+          (usedSpreads.length > 0 ? '<div class="used-tag">✓ Spread ' + usedSpreads.join(", ") + '</div>' : "") +
+          '<button class="add-quick-btn" onclick="event.stopPropagation(); addPhotoToCurrentSpread(\'' + escapeAttr(p.id) + '\')">+ Masuk</button>' +
+          '<div class="tile-footer" title="' + escapeAttr((p.subFolder ? p.subFolder + "/" : "") + p.fileName) + '">' +
+            (shortSub ? '<span class="folder-chip">[' + escapeHtml(shortSub) + ']</span>' : "") + escapeHtml(p.fileName) +
+          '</div>';
+        strip.appendChild(tile);
+      });
+    }
+
+    function createClientLayoutPdfDoc() {
+      if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("Library jsPDF belum termuat.");
+      const jsPDF = window.jspdf.jsPDF;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [297, 148.5] });
+      const clientName = currentClient && currentClient.clientName ? currentClient.clientName : "Klien";
+      const albumSpec = currentClient && currentClient.albumSpec ? currentClient.albumSpec : "20x30 cm";
+
+      spreads.forEach(function (sp, sIdx) {
+        if (sIdx > 0) doc.addPage([297, 148.5], "landscape");
+        doc.setFontSize(10.5);
+        doc.setTextColor(30, 41, 59);
+        doc.text(clientName + " (" + albumSpec + ") — Spread " + (sp.id || (sIdx + 1)) + " [Hal " + (sIdx * 2 + 1) + "-" + (sIdx * 2 + 2) + "]", 10, 10);
+
+        const boxX = 10, boxY = 14, boxW = 277, boxH = 123.5;
+        doc.setDrawColor(148, 163, 184);
+        doc.rect(boxX, boxY, boxW, boxH);
+        doc.setLineDashPattern([2, 2], 0);
+        doc.line(boxX + boxW / 2, boxY, boxX + boxW / 2, boxY + boxH);
+        doc.setLineDashPattern([], 0);
+
+        const slots = Array.isArray(sp.slots) ? sp.slots : [];
+        const cols = Math.max(1, slots.length);
+        const gap = 4;
+        const slotW = (boxW - gap * (cols + 1)) / cols;
+        const slotH = boxH - gap * 2;
+
+        slots.forEach(function (sl, k) {
+          const sx = boxX + gap + k * (slotW + gap);
+          const sy = boxY + gap;
+          doc.setFillColor(241, 245, 249);
+          doc.rect(sx, sy, slotW, slotH, "FD");
+          const fname = (sl && sl.photoId) ? (sl.fileName || sl.photoId) : "(Kosong)";
+          doc.setFontSize(9);
+          doc.setTextColor(15, 23, 42);
+          doc.text("Slot " + (k + 1) + ": " + fname, sx + 3, sy + 9, { maxWidth: slotW - 6 });
+        });
+      });
+
+      return doc;
+    }
+
+    function openClientPdfPreview() {
+      try {
+        const doc = createClientLayoutPdfDoc();
+        const blob = doc.output("blob");
+        if (pdfPreviewBlobUrl) URL.revokeObjectURL(pdfPreviewBlobUrl);
+        pdfPreviewBlobUrl = URL.createObjectURL(blob);
+        const clientLabel = currentClient && currentClient.clientName ? currentClient.clientName : "Klien";
+        document.getElementById("pdfModalTitle").innerText = "Preview PDF Layout — " + clientLabel + " (" + spreads.length + " Spread)";
+        document.getElementById("pdfPreviewFrame").src = pdfPreviewBlobUrl;
+        document.getElementById("pdfPreviewModal").classList.add("open");
+      } catch (err) {
+        showToast(err.message || "Gagal membuat preview PDF.");
+      }
+    }
+
+    function closeClientPdfPreview() {
+      document.getElementById("pdfPreviewModal").classList.remove("open");
+      document.getElementById("pdfPreviewFrame").src = "";
+      if (pdfPreviewBlobUrl) {
+        URL.revokeObjectURL(pdfPreviewBlobUrl);
+        pdfPreviewBlobUrl = null;
+      }
+    }
+
+    function downloadClientPdfFromPreview() {
+      try {
+        const doc = createClientLayoutPdfDoc();
+        const safeName = (currentClient && currentClient.clientName ? currentClient.clientName : "Album_Layout").replace(/[^a-zA-Z0-9_-]+/g, "_");
+        doc.save(safeName + "_Layout_Proof.pdf");
+        showToast("File PDF layout berhasil diunduh.");
+      } catch (err) {
+        showToast(err.message || "Gagal mengunduh PDF.");
+      }
+    }
+
+    function shareLayoutToWhatsApp(studioPhoneDigits) {
+      const usage = computeUsageMap();
+      const selectedPhotoCount = Object.keys(usage).length;
+      const filledSpreadsCount = spreads.filter(function (sp) { return (sp.slots || []).some(function (s) { return s && s.photoId; }); }).length;
+      const clientName = currentClient && currentClient.clientName ? currentClient.clientName : "Klien";
+
+      const msg = [
+        "Halo Studio, update layout album *" + clientName + "*:",
+        "• Spread Terisi: *" + filledSpreadsCount + " / " + spreads.length + "*",
+        "• Foto Terpilih: *" + selectedPhotoCount + " foto*",
+        "• Link Portal: " + window.location.href
+      ].join("\n");
+
+      const cleanPhone = String(studioPhoneDigits || "").replace(/\D/g, "");
+      const waUrl = cleanPhone
+        ? "https://wa.me/" + cleanPhone + "?text=" + encodeURIComponent(msg)
+        : "https://wa.me/?text=" + encodeURIComponent(msg);
+
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    }
+
+    function renderAll() {
+      renderSpreadsSidebar();
+      renderCanvas();
+      renderGallery();
+    }
+
+    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+    function escapeHtml(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function escapeAttr(s) { return String(s || "").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+
+    (async function boot() {
+      const savedSession = localStorage.getItem("lxd_client_session");
+      if (savedSession) {
+        try {
+          const parsed = JSON.parse(savedSession);
+          if (parsed && parsed.clientId) {
+            await initSession(parsed, parsed.clientId === "CL-DEMO");
+          }
+        } catch (e) {}
+      }
+    })();
+  </script>
+</body>
+</html>
