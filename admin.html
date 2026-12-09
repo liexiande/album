@@ -135,7 +135,7 @@
   </header>
 
   <div class="admin-login-overlay active" id="adminLoginOverlay">
-    <form class="admin-login-card" onsubmit="handleAdminLogin(event)">
+    <form class="admin-login-card" id="adminLoginForm" autocomplete="on">
       <h2 style="font-size:18px; margin-bottom:6px;">🔐 Login LXD Album Admin</h2>
       <p style="font-size:12.5px; color:var(--muted); margin-bottom:16px; line-height:1.5;">
         Masuk menggunakan akun staf/admin sesuai role Anda. Default awal: username <code>admin</code> &amp; password <code>admin123</code> (bisa diganti di menu Ganti Password).
@@ -148,7 +148,9 @@
         <label>Password</label>
         <input type="password" id="adminLoginPass" placeholder="••••••••" required />
       </div>
+            <div id="adminLoginError" style="display:none; font-size:12px; color:#fca5a5; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); padding:8px 10px; border-radius:7px; margin-bottom:12px;"></div>
       <button type="submit" class="primary" style="width:100%; justify-content:center; padding:10px;">Masuk ke Dashboard Admin</button>
+      <button type="button" onclick="resetDefaultAdminUsers()" style="width:100%; justify-content:center; margin-top:8px; background:transparent; border:none; color:var(--muted); font-size:11.5px;">Reset Akun Default (admin / admin123)</button>
     </form>
   </div>
 
@@ -364,21 +366,45 @@
     }
 
     function handleAdminLogin(e) {
-      e.preventDefault();
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
       loadAdminUsers();
-      const uname = document.getElementById("adminLoginUser").value.trim().toLowerCase();
-      const pass = document.getElementById("adminLoginPass").value;
+      const userEl = document.getElementById("adminLoginUser");
+      const passEl = document.getElementById("adminLoginPass");
+      const uname = String((userEl && userEl.value) || "").trim().toLowerCase();
+      const pass = String((passEl && passEl.value) || "");
       const found = adminUsers.find(function (u) {
-        return String(u.username || "").toLowerCase() === uname && String(u.password || "") === pass;
+        return String(u.username || "").trim().toLowerCase() === uname && String(u.password || "") === pass;
       });
       if (!found) {
+        const errEl = document.getElementById("adminLoginError");
+        if (errEl) {
+          errEl.innerText = "Username atau password salah. Default: admin / admin123";
+          errEl.style.display = "block";
+        }
         return showToast("Username atau password admin salah.");
       }
+      const errEl = document.getElementById("adminLoginError");
+      if (errEl) errEl.style.display = "none";
       currentAdmin = { id: found.id, name: found.name, username: found.username, role: found.role };
-      localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(currentAdmin));
-      document.getElementById("adminLoginPass").value = "";
+      try { localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(currentAdmin)); } catch (err) {}
+      if (passEl) passEl.value = "";
       applyAdminRoleUI();
       showToast("Selamat datang, " + found.name + ".");
+    }
+
+    (function bindAdminLoginForm() {
+      const form = document.getElementById("adminLoginForm");
+      if (form) form.addEventListener("submit", handleAdminLogin);
+    })();
+
+    function resetDefaultAdminUsers() {
+      adminUsers = DEFAULT_ADMIN_USERS.slice();
+      saveAdminUsers();
+      document.getElementById("adminLoginUser").value = "admin";
+      document.getElementById("adminLoginPass").value = "admin123";
+      const errEl = document.getElementById("adminLoginError");
+      if (errEl) errEl.style.display = "none";
+      showToast("Akun default direset: admin / admin123");
     }
 
     function logoutAdmin() {
