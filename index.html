@@ -1282,7 +1282,7 @@
       if (badgeEl) badgeEl.innerText = String(folders.length);
 
       let html =
-        '<button type="button" class="dir-item ' + (folderFilter === "__ALL__" ? "active" : "") + '" onclick="selectDirectoryFilter('__ALL__')">' +
+        '<button type="button" class="dir-item ' + (folderFilter === "__ALL__" ? "active" : "") + '" onclick="selectDirectoryFilter(\'__ALL__\')">' +
           '<span class="dir-name">📂 Semua Subfolder</span>' +
           '<span class="dir-count">' + photos.length + '</span>' +
         '</button>';
@@ -1291,7 +1291,7 @@
         const filterVal = f === "(Root Folder)" ? "" : f;
         const isActive = folderFilter === filterVal;
         return (
-          '<button type="button" class="dir-item ' + (isActive ? "active" : "") + '" title="' + escapeAttr(f) + '" onclick="selectDirectoryFilter('' + escapeAttr(filterVal) + '')">' +
+          '<button type="button" class="dir-item ' + (isActive ? "active" : "") + '" title="' + escapeAttr(f) + '" onclick="selectDirectoryFilter(\'' + escapeAttr(filterVal) + '\')">' +
             '<span class="dir-name">📁 ' + escapeHtml(f) + '</span>' +
             '<span class="dir-count">' + countsMap[f] + '</span>' +
           '</button>'
